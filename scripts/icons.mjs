@@ -15,10 +15,12 @@ for (const [file, size, scale] of targets) {
   await page.setViewportSize({ width: size, height: size });
   const inner = Math.round(size * scale);
   // Maskerbar ikon: motivet inom säkerhetszonen och utfylld bakgrund.
-  const html = `<html><body style="margin:0;background:#0b1114;display:grid;place-items:center;width:${size}px;height:${size}px">
+  // Vanliga ikoner får genomskinliga hörn; maskerbar ikon och apple-touch-icon ska vara opaka.
+  const opaque = scale < 1 || size === 180;
+  const html = `<html><body style="margin:0;background:${opaque ? '#0b1114' : 'transparent'};display:grid;place-items:center;width:${size}px;height:${size}px">
     <div style="width:${inner}px;height:${inner}px">${svg.replace('<svg ', `<svg width="${inner}" height="${inner}" `).replace(scale < 1 ? 'rx="112"' : '__', 'rx="0"')}</div></body></html>`;
   await page.setContent(html);
-  await page.screenshot({ path: file, omitBackground: scale === 1 && size !== 180 });
+  await page.screenshot({ path: file, omitBackground: !opaque });
 }
 await browser.close();
 console.log('ikoner klara');
