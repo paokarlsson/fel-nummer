@@ -27,6 +27,8 @@ export interface AgentState {
   revealed: boolean;
   /** Speltid för personens senaste turer (för att begränsa till några svar i timmen). */
   recent?: number[];
+  /** Det personen har hört av andra utanför sms:en (dolda samtal, förhör, skvaller). */
+  heard?: { t: number; text: string; from: string }[];
 }
 
 export interface LogEntry {

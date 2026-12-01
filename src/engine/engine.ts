@@ -3,8 +3,8 @@ import type { CaseEvent, CaseFile, CaseCharacter, ChatId, CharId } from './types
 import type { GameState, LogEntry, Message, EndingResult } from './state';
 import { parseAt, nextWake, isAwake, dayIndex } from './time';
 import { between, type Rng } from './rng';
-import { buildPrompt, buildSystem, REPLY_SCHEMA, type Situation } from './prompt';
-import { cleanText, parseAgentReply, splitSms, violatedGuard } from './guards';
+import { buildPrompt, buildSystem, REPLY_SCHEMA, REPLY_SCHEMA_WITH_ACTIONS, type Situation } from './prompt';
+import { cleanText, parseAgentReply, splitSms, violatedGuard, type AgentAction } from './guards';
 import { canAct, groupScores, isAlive, pickGroupTurns, pickInitiative, MAX_DEPTH } from './turns';
 import { LlmError, type LlmProvider } from '../llm/provider';
 
@@ -37,6 +37,8 @@ export interface EngineDeps {
   onChange?: () => void;
   onIncoming?: (chat: ChatId, msg: Message) => void;
   onNotice?: (kind: EngineNotice, text?: string) => void;
+  /** Det dolda lagret: agenterna får göra saker utanför sms:en (bara i testriggen än så länge). */
+  onActions?: (who: CharId, actions: AgentAction[]) => void;
 }
 
 const digits = (s: string) => s.replace(/\D/g, '');
@@ -409,6 +411,7 @@ export class Engine {
     }
 
     const reply = raw ? parseAgentReply(raw) : null;
+    if (reply?.handlingar.length) this.d.onActions?.(ch.id, reply.handlingar);
     if (!reply || !reply.text) {
       this.typing[typingChat] = undefined;
       this.changed();
@@ -476,11 +479,11 @@ export class Engine {
 
   private async callWithBackoff(ch: CaseCharacter, job: Extract<Job, { kind: 'turn' }>): Promise<string> {
     const req = {
-      system: buildSystem(this.c, ch, this.s.t),
+      system: buildSystem(this.c, ch, this.s.t, !!this.d.onActions),
       prompt: buildPrompt(this.c, this.s, ch, job.situation, job.chat, job.nudge),
       model: this.d.model(),
       maxTokens: 1024,
-      schema: REPLY_SCHEMA as unknown as Record<string, unknown>,
+      schema: (this.d.onActions ? REPLY_SCHEMA_WITH_ACTIONS : REPLY_SCHEMA) as unknown as Record<string, unknown>,
       meta: { charId: ch.id, situation: job.situation, t: this.s.t },
     };
     const waits = [2000, 4000, 8000];
@@ -501,6 +504,19 @@ export class Engine {
         throw e;
       }
     }
+  }
+
+  /** En systemrad i en chatt som syns för spelaren, t.ex. ett missat samtal. */
+  systemNote(chat: ChatId, text: string) {
+    this.push(chat, { from: 'system', text });
+    this.s.unread[chat] = (this.s.unread[chat] ?? 0) + 1;
+  }
+
+  /** Ger en person ett skäl att höra av sig (t.ex. efter något hen har hört). Kvoterna gäller. */
+  promptAgent(id: CharId, reason: string) {
+    const ch = this.char(id);
+    if (!ch || !isAlive(ch, this.s.t)) return;
+    this.enqueue({ kind: 'turn', who: id, situation: 'initiative', chat: id, depth: 0, nudge: reason });
   }
 
   // ---------- klockan ----------

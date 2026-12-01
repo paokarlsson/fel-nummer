@@ -55,6 +55,12 @@ export function parseAgentReply(raw: string): AgentReply | null {
       stress,
       radera: o.radera === true,
       forstar: o.forstar === true,
+      handlingar: Array.isArray(o.handlingar)
+        ? o.handlingar
+            .filter((h): h is Record<string, unknown> => !!h && typeof h === 'object')
+            .map((h) => ({ typ: String(h.typ ?? ''), till: h.till == null ? undefined : String(h.till), syfte: String(h.syfte ?? '') }))
+            .filter((h) => h.typ)
+        : [],
     };
   } catch {
     return null;
@@ -67,4 +73,12 @@ export interface AgentReply {
   stress: number;
   radera: boolean;
   forstar: boolean;
+  /** Handlingar utanför sms:en (bara när det dolda lagret är på). */
+  handlingar: AgentAction[];
+}
+
+export interface AgentAction {
+  typ: string;
+  till?: string;
+  syfte: string;
 }

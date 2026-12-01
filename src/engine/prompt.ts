@@ -18,6 +18,23 @@ export const REPLY_SCHEMA = {
   additionalProperties: false,
 } as const;
 
+export const REPLY_SCHEMA_WITH_ACTIONS = {
+  ...REPLY_SCHEMA,
+  properties: {
+    ...REPLY_SCHEMA.properties,
+    handlingar: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { typ: { type: 'string', enum: ['ringa', 'träffa', 'polisen'] }, till: { type: 'string' }, syfte: { type: 'string' } },
+        required: ['typ', 'syfte'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: [...REPLY_SCHEMA.required, 'handlingar'],
+} as const;
+
 const digits = (s: string) => s.replace(/\D/g, '');
 
 /** Hur en avsändare ser ut från en karaktärs perspektiv. */
@@ -66,7 +83,7 @@ export function asOf(ch: CaseCharacter, t: number): CaseCharacter {
   return out;
 }
 
-export function buildSystem(c: CaseFile, person: CaseCharacter, t = Infinity): string {
+export function buildSystem(c: CaseFile, person: CaseCharacter, t = Infinity, hidden = false): string {
   const ch = asOf(person, t);
   const others = c.characters
     .filter((x) => x.id !== ch.id)
@@ -95,9 +112,12 @@ export function buildSystem(c: CaseFile, person: CaseCharacter, t = Infinity): s
     `- Skriv som i sms: korta, vardagliga meddelanden på svenska. 1–3 sms per tur, ett sms per rad.`,
     `- Ingen berättartext, inga handlingar inom asterisker, inga citattecken runt svaret.`,
     `- Du ser bara dina egna sms. Det andra skriver till varandra vet du bara om någon vidarebefordrar det till dig.`,
-    `- Hitta inte på samtal med de andra. Har någon sagt något till dig står det i det du vet eller i dina sms.`,
+    hidden
+      ? `- Vill du prata med de andra gör du det med handlingar. Hitta inte på samtal som inte står i det du vet eller det du har hört.`
+      : `- Hitta inte på samtal med de andra. Har någon sagt något till dig står det i det du vet eller i dina sms.`,
     `- Du får avstå från att svara (text: null). Det är ofta det mest naturliga.`,
     `- Motsäg inte det du själv har skrivit tidigare. Du får ljuga, men håll ihop dina lögner.`,
+    `- Upprepa inte en fråga eller ett krav som du redan har skrivit utan att få svar. Säg något nytt eller avstå.`,
     `- Avslöja inte din hemlighet frivilligt. Hitta inte på nya fakta om fallet som inte följer av din historia.`,
     `- Du vet bara det som har hänt fram till nu. Skriv aldrig om händelser eller klockslag som ligger senare än just nu.`,
     `- Allt sker i sms. Du ringer inte och träffar inte den du skriver med de här dagarna, så skriv inte att du är på väg eller väntar någonstans för att ses.`,
@@ -106,6 +126,9 @@ export function buildSystem(c: CaseFile, person: CaseCharacter, t = Infinity): s
     `text (dina sms, en rad per sms, eller null), kanal ("privat" = till ${c.player.number} privat, "grupp" = i gruppen),`,
     `stress (heltal -1 till 2: hur mycket mer stressad du blev av just det här. Oftast 0. Använd 1–2 bara när något verkligen skakar dig, och -1 när du lugnar dig), radera (true om du ångrar ditt sista sms och vill radera det),`,
     `forstar (true om du nu förstår att ${c.player.number} inte längre är ${c.player.previousOwner}s nummer utan tillhör en främling).`,
+    hidden
+      ? `handlingar (lista, oftast tom): saker du gör utanför sms:en med de andra, t.ex. {"typ":"ringa","till":"rogge","syfte":"fråga vad han vet"}, {"typ":"träffa","till":"jenny","syfte":"..."} eller {"typ":"polisen","syfte":"berätta om bilen"}. Gör det bara när en riktig människa skulle göra det. Hur det gick får du veta efteråt.`
+      : '',
   ]
     .filter((x) => x !== '')
     .join('\n');
@@ -127,6 +150,17 @@ export function buildPrompt(
     `Det är ${weekday(c.startDay, s.t).toLowerCase()} kl. ${clock(s.t)}.`,
     ``,
     `DET DU VET JUST NU\n${known.join('\n') || '- (inget särskilt)'}`,
+    ...((a.heard ?? []).filter((h) => h.t <= s.t).length
+      ? [
+          ``,
+          `DET DU HAR HÖRT AV ANDRA (samtal, förhör, skvaller)\n` +
+            (a.heard ?? [])
+              .filter((h) => h.t <= s.t)
+              .slice(-25)
+              .map((h) => `- [${shortWeekday(c.startDay, h.t)} ${clock(h.t)}, ${h.from}] ${h.text}`)
+              .join('\n'),
+        ]
+      : []),
     ``,
     `OM ${c.player.number}`,
     `I din telefon är numret sparat som ${c.player.previousOwner}. ` +
@@ -152,7 +186,11 @@ export function buildPrompt(
     parts.push(
       `Det har kommit nya sms i gruppen "${s.groups[chatId]?.name}". Skriv i gruppen, skriv privat till ${c.player.number}, eller avstå. Upprepa inte det de andra just har skrivit: säg något eget eller avstå.`,
     );
-  if (situation === 'initiative')
+  if (situation === 'initiative' && nudge)
+    parts.push(
+      `${nudge}\nHör av dig privat till ${c.player.number} om det ger dig ett skäl, annars avstår du.`,
+    );
+  else if (situation === 'initiative')
     parts.push(
       `Det har varit tyst ett tag. Hör av dig privat till ${c.player.number} bara om du har något nytt att säga eller fråga. Har du redan frågat samma sak utan svar, avstå.`,
     );
