@@ -60,6 +60,8 @@ export interface CaseCharacter {
   aliveUntil: string | null;
   guards?: Guard[];
   promptExtra?: string;
+  /** Nummer som personen har sparat för andra, om det skiljer sig från deras riktiga (t.ex. ett gammalt nummer). */
+  phoneBook?: Record<CharId, string>;
   /** Senare versioner av hemlighet, historia, mål m.m. Personen vet inte om dem i förväg. */
   later?: LaterPhase[];
   /** Korta repliker för demoläget utan nyckel. Med "from" används raden först från den tiden. */

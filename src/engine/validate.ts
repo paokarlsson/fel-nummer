@@ -47,6 +47,7 @@ export function validateCase(c: CaseFile): string[] {
     req(Array.isArray(ch.aliases), `${ch.id}: "aliases" måste vara en lista`);
     req(Array.isArray(ch.knows), `${ch.id}: "knows" måste vara en lista`);
     for (const k of ch.knows ?? []) time(k.at, `${ch.id}.knows`);
+    for (const id of Object.keys(ch.phoneBook ?? {})) req(c.characters.some((x) => x.id === id), `${ch.id}.phoneBook: okänd person "${id}"`);
     for (const l of ch.later ?? []) time(l.at, `${ch.id}.later`);
     for (const l of ch.mockLines ?? []) if (typeof l !== 'string') time(l.from, `${ch.id}.mockLines`);
     try {

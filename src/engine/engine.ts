@@ -165,7 +165,9 @@ export class Engine {
     const sv = this.c.services.find((x) => x.id === chat);
     if (sv) {
       const reply = sv.autoReply ?? (sv.replies?.length ? sv.replies[Math.floor(this.d.rng() * sv.replies.length)] : null);
-      if (reply) this.enqueue({ kind: 'service', id: sv.id, text: reply });
+      // Flera sms i rad (t.ex. vidarebefordringar) får ett svar, inte ett per sms.
+      const queued = this.queue.some((j) => j.kind === 'service' && j.id === sv.id);
+      if (reply && !queued) this.enqueue({ kind: 'service', id: sv.id, text: reply });
       return;
     }
     if (this.isGroup(chat)) {
@@ -555,7 +557,16 @@ export class Engine {
   }
 
   private advance(target: number, initiative: boolean) {
+    const fromDay = dayIndex(this.s.t);
     this.s.t = Math.max(this.s.t, target);
+    // En natts sömn lugnar: stressen sjunker 2 steg per natt, men aldrig under personens grundnivå.
+    const nights = dayIndex(this.s.t) - fromDay;
+    if (nights > 0) {
+      for (const ch of this.c.characters) {
+        const a = this.s.agents[ch.id];
+        a.stress = Math.max(Math.min(a.stress, ch.stress), a.stress - 2 * nights);
+      }
+    }
     this.lastActivity = this.now();
     // Obesvarade sms får svar när personen har vaknat.
     for (const ch of this.c.characters) {

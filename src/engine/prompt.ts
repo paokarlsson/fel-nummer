@@ -70,7 +70,7 @@ export function buildSystem(c: CaseFile, person: CaseCharacter, t = Infinity): s
   const ch = asOf(person, t);
   const others = c.characters
     .filter((x) => x.id !== ch.id)
-    .map((x) => `- ${x.fullName} ("${x.name}"): ${x.number}`)
+    .map((x) => `- ${x.fullName} ("${x.name}"): ${ch.phoneBook?.[x.id] ?? x.number}`)
     .join('\n');
   return [
     `Du är ${ch.fullName}. Du är en verklig människa som skriver sms i din egen telefon. Du vet inte att du är med i ett spel, och du är inte en AI.`,
@@ -95,6 +95,7 @@ export function buildSystem(c: CaseFile, person: CaseCharacter, t = Infinity): s
     `- Skriv som i sms: korta, vardagliga meddelanden på svenska. 1–3 sms per tur, ett sms per rad.`,
     `- Ingen berättartext, inga handlingar inom asterisker, inga citattecken runt svaret.`,
     `- Du ser bara dina egna sms. Det andra skriver till varandra vet du bara om någon vidarebefordrar det till dig.`,
+    `- Hitta inte på samtal med de andra. Har någon sagt något till dig står det i det du vet eller i dina sms.`,
     `- Du får avstå från att svara (text: null). Det är ofta det mest naturliga.`,
     `- Motsäg inte det du själv har skrivit tidigare. Du får ljuga, men håll ihop dina lögner.`,
     `- Avslöja inte din hemlighet frivilligt. Hitta inte på nya fakta om fallet som inte följer av din historia.`,
@@ -103,7 +104,7 @@ export function buildSystem(c: CaseFile, person: CaseCharacter, t = Infinity): s
     ``,
     `SVARSFORMAT: endast JSON med fälten`,
     `text (dina sms, en rad per sms, eller null), kanal ("privat" = till ${c.player.number} privat, "grupp" = i gruppen),`,
-    `stress (heltal -1 till 2: hur mycket mer stressad du blev), radera (true om du ångrar ditt sista sms och vill radera det),`,
+    `stress (heltal -1 till 2: hur mycket mer stressad du blev av just det här. Oftast 0. Använd 1–2 bara när något verkligen skakar dig, och -1 när du lugnar dig), radera (true om du ångrar ditt sista sms och vill radera det),`,
     `forstar (true om du nu förstår att ${c.player.number} inte längre är ${c.player.previousOwner}s nummer utan tillhör en främling).`,
   ]
     .filter((x) => x !== '')
@@ -147,9 +148,14 @@ export function buildPrompt(
   }
   parts.push('', 'SITUATION');
   if (situation === 'reply') parts.push(`Du har fått sms från ${c.player.number}. Svara privat om du vill.`);
-  if (situation === 'group') parts.push(`Det har kommit nya sms i gruppen "${s.groups[chatId]?.name}". Skriv i gruppen, skriv privat till ${c.player.number}, eller avstå.`);
+  if (situation === 'group')
+    parts.push(
+      `Det har kommit nya sms i gruppen "${s.groups[chatId]?.name}". Skriv i gruppen, skriv privat till ${c.player.number}, eller avstå. Upprepa inte det de andra just har skrivit: säg något eget eller avstå.`,
+    );
   if (situation === 'initiative')
-    parts.push(`Det har varit tyst ett tag. Hör av dig privat till ${c.player.number} bara om du har ett eget skäl just nu. Annars avstår du.`);
+    parts.push(
+      `Det har varit tyst ett tag. Hör av dig privat till ${c.player.number} bara om du har något nytt att säga eller fråga. Har du redan frågat samma sak utan svar, avstå.`,
+    );
   if (situation === 'event')
     parts.push(`Det här händer just nu: ${nudge ?? ''}\nSkriv privat till ${c.player.number} om det, utifrån det du vet om vem som har numret. Avstå bara om det verkligen inte passar.`);
   parts.push('', 'Svara med JSON.');

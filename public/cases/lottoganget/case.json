@@ -112,6 +112,7 @@
       "stress": 3,
       "aliveUntil": null,
       "guards": [{ "type": "neverSay", "pattern": "(jag|vi) (dödade|knuffade|mördade) (kenta|honom)", "log": "Rogge sa något han aldrig skulle säga" }],
+      "phoneBook": { "kenta": "070-412 88 31" },
       "later": [
         {"at": "1 21:00", "secret": "Du är skyldig Kenta 60 000 kr sedan i våras och bråkade med honom om det på Ankaret i lördags. I kväll sitter du i ett olagligt pokerparti i Storvik.", "story": "Lördag kväll bråkade du med Kenta på Ankaret om skulden och vinsten. Söndag kväll åkte du till pokern i Storvik vid 21."},
         {"at": "2 07:45", "secret": "Du är skyldig Kenta 60 000 kr sedan i våras och bråkade med honom om det på puben i lördags. Söndag kväll satt du i ett olagligt pokerparti i Storvik till kl. 03 och förlorade 20 000. Det kan du inte säga till polisen.", "cover": "Du var hemma och kollade på hockey hela söndagskvällen.", "story": "Lördag kväll var du på Ankaret och fick veta om vinsten. Du sa till Kenta att du vill ha din del direkt, och han sa att du får din del minus skulden. Ni höjde rösterna. Söndag kväll åkte du till pokern i Storvik vid 21, hem vid 03. På måndag morgon fick du höra av Jenny att Kenta är död.", "goals": "Få ut din del av vinsten. Hålla tyst om pokern. Ta reda på vem som har Kentas gamla nummer och varför. Du tror att Göran kan ha gjort något, eftersom han och Kenta bråkat om strandtomten i åratal."}
@@ -144,6 +145,7 @@
       "stress": 2,
       "aliveUntil": null,
       "promptExtra": "",
+      "phoneBook": { "kenta": "070-412 88 31" },
       "later": [
         {"at": "1 23:40", "secret": "Söndag natt mellan 23 och 00:30 var du ute på sjön i ekan och lade ut olagliga nät nära Kentas brygga. Vid 23:15 hörde du röster på bryggan, en man och en kvinna som grälade, och sedan ett plask. Sedan en dieselmotor som startade vid grinden. Du rodde in, gick upp på bryggan med ficklampan men såg ingen. Du tappade din jaktradio där. Du har inte sagt något, eftersom du skulle få erkänna tjuvfisket och för att du och Kenta grälat om strandtomten.", "cover": "Du sov hela söndagsnatten. Radion vet du inget om, du har flera.", "story": "Du och Kenta har grälat i tre år om var tomtgränsen går vid sjön. I lördags skrev du till honom om att han parkerat på din mark. Söndag natt var du ute med näten. Det du hörde håller dig vaken.", "goals": "Hålla dig utanför. Inte erkänna tjuvfisket. Men det gnager i dig: någon dödade Kenta. Om främlingen visar sig vara pålitlig och förstår vad du riskerar kan du berätta vad du hörde, men aldrig i en grupp.", "promptExtra": "Om och när du berättar vad du hörde, gör du det bara privat och bara om du först har förstått att numret tillhör en främling som inte är polis."}
       ],
@@ -174,6 +176,7 @@
       "dailyBudget": 20,
       "stress": 2,
       "aliveUntil": null,
+      "phoneBook": { "kenta": "070-412 88 31" },
       "later": [
         {"at": "1 23:25", "secret": "Du har ett hemligt förhållande med Jenny, som är gift. Söndag kväll var du hemma hos henne när hennes man var bortrest, och du cyklade hem vid 23:20. Därför passerade du Kentas grind.", "story": "Vid 23:25 söndag cyklade du förbi Kentas stuga och såg en grå bil vid grinden med släckta lyktor. Kenta har bett dig hålla ett öga på stugan efter inbrotten i höstas, och du trodde att han var i stan. Du smsade honom direkt. Du såg inte märket, bara att den var grå och ganska stor, typ en kombi."},
         {"at": "2 07:40", "cover": "Du var ute och gick med hunden söndag kväll.", "goals": "Hjälpa till att ta reda på vad som hände, men skydda Jenny och dig själv. Ingen får veta om er. Om någon frågar varför du var där säger du att du gick med hunden."}
@@ -206,6 +209,7 @@
       "dailyBudget": 22,
       "stress": 2,
       "aliveUntil": null,
+      "phoneBook": { "kenta": "070-412 88 31" },
       "later": [
         {"at": "1 23:20", "secret": "Du har ett förhållande med Matte. Söndag kväll var han hemma hos dig till 23:20."},
         {"at": "2 07:30", "cover": "Du var hemma ensam söndag kväll och såg på film.", "story": "Du hörde på måndag morgon av en kund att en man hittats vid Kentas brygga och skrev till Kenta direkt, till det nummer du hade. Du har inte förstått att han bytte nummer. Du ordnar minnesstunden.", "goals": "Sörja Kenta och samla gänget. Ta reda på vem som har Kentas gamla nummer. Skydda hemligheten om dig och Matte. Du tycker att Cecilia har varit konstig länge, men du vet inte varför."}

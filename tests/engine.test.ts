@@ -8,7 +8,7 @@ import { seeded } from '../src/engine/rng';
 import { isAwake, nextWake, parseAt, clock, weekday } from '../src/engine/time';
 import { MockProvider } from '../src/llm/mock';
 import { parseAgentReply, splitSms, violatedGuard, cleanText } from '../src/engine/guards';
-import { groupScores, pickGroupTurns, mentions } from '../src/engine/turns';
+import { groupScores, pickGroupTurns, pickInitiative, mentions } from '../src/engine/turns';
 import { validateCase } from '../src/engine/validate';
 import { buildPrompt, buildSystem } from '../src/engine/prompt';
 import { LlmError, type LlmProvider } from '../src/llm/provider';
@@ -336,5 +336,52 @@ describe('händelser med egna ord', () => {
     expect(said).toContain('matte');
     expect(texts).not.toContain('stod en grå bil vid grinden. släckt');
     expect(texts).not.toContain('du är väl i stan?');
+  });
+});
+
+describe('stress', () => {
+  it('sjunker över natten men inte under grundnivån', () => {
+    const { e, s } = engine();
+    s.agents.rogge.stress = 9;
+    s.agents.matte.stress = 1;
+    s.t = parseAt('0 23:50');
+    s.eventIdx = e.events.findIndex((ev) => parseAt(ev.at) > parseAt('1 08:00'));
+    e.jump(false);
+    while (s.t < parseAt('1 07:00')) e.jump(false);
+    expect(s.agents.rogge.stress).toBe(7);
+    expect(s.agents.matte.stress).toBe(1);
+  });
+});
+
+describe('tjat', () => {
+  it('den som har skrivit två gånger utan svar tar inget initiativ', () => {
+    const s = newGame(lotto);
+    s.t = parseAt('1 12:00');
+    s.chats.rogge = [
+      { id: 1, t: s.t, from: 'rogge', text: 'svara!!' },
+      { id: 2, t: s.t, from: 'rogge', text: 'hallå??' },
+    ];
+    for (let i = 0; i < 50; i++) expect(pickInitiative(lotto, s, seeded(i))).toBeUndefined();
+    s.chats.rogge.push({ id: 3, t: s.t, from: 'player', text: 'ja?' });
+    expect([...Array(50)].some((_, i) => pickInitiative(lotto, s, seeded(i)) === 'rogge')).toBe(true);
+  });
+  it('en tjänst svarar en gång på flera sms i rad', async () => {
+    const { e, s } = engine();
+    e.playerSend('polis', 'ett');
+    e.playerSend('polis', 'två');
+    e.playerSend('polis', 'tre');
+    await e.idle();
+    expect(s.chats.polis.filter((m) => m.from === 'polis')).toHaveLength(1);
+  });
+});
+
+describe('telefonbok', () => {
+  it('den som inte vet att Kenta har bytt nummer har bara det gamla', () => {
+    const jenny = lotto.characters.find((c) => c.id === 'jenny')!;
+    const cecilia = lotto.characters.find((c) => c.id === 'cecilia')!;
+    const kenta = lotto.characters.find((c) => c.id === 'kenta')!;
+    expect(buildSystem(lotto, jenny, 0)).not.toContain(kenta.number);
+    expect(buildSystem(lotto, jenny, 0)).toContain(lotto.player.number);
+    expect(buildSystem(lotto, cecilia, 0)).toContain(kenta.number);
   });
 });
