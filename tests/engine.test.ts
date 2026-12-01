@@ -254,3 +254,15 @@ describe('fallen', () => {
     expect(errs.join('\n')).toMatch(/end/);
   });
 });
+
+describe('demoläget', () => {
+  it('låter en person förstå att numret har bytt ägare när spelaren säger det', async () => {
+    const { e, s } = engine();
+    e.skip();
+    await e.idle();
+    e.playerSend('rogge', 'Hej, jag har fått ett nytt nummer. Jag är inte Kenta.');
+    await e.idle();
+    expect(s.agents.rogge.revealed).toBe(true);
+    expect(s.agents.goran.revealed).toBe(false);
+  });
+});

@@ -10,9 +10,9 @@ import { LlmError, type LlmProvider } from '../llm/provider';
 
 export type Tempo = 'lugnt' | 'normalt' | 'snabbt';
 export const TEMPO: Record<Tempo, { factor: number; silence: number }> = {
-  lugnt: { factor: 1, silence: 50 },
-  normalt: { factor: 0.75, silence: 40 },
-  snabbt: { factor: 0.5, silence: 30 },
+  lugnt: { factor: 0.9, silence: 40 },
+  normalt: { factor: 0.7, silence: 28 },
+  snabbt: { factor: 0.5, silence: 18 },
 };
 
 type Job =
@@ -46,6 +46,8 @@ export class Engine {
   /** Vem som skriver i varje chatt just nu (visas som "skriver…"). */
   typing: Record<ChatId, CharId | undefined> = {};
   lastActivity: number;
+  /** Antal klockhopp i rad där ingenting hände. Då hoppar klockan snabbare nästa gång. */
+  private quietJumps = 0;
 
   constructor(
     readonly c: CaseFile,
@@ -64,6 +66,10 @@ export class Engine {
 
   private now() {
     return this.d.now ? this.d.now() : Date.now();
+  }
+  /** Något hände (eller spelaren är upptagen): tystnaden börjar om. */
+  touch() {
+    this.lastActivity = this.now();
   }
   private get f() {
     return TEMPO[this.d.tempo()].factor;
@@ -92,6 +98,7 @@ export class Engine {
   private push(chat: ChatId, m: Omit<Message, 'id' | 't'> & { t?: number }): Message {
     const msg: Message = { id: this.s.nextId++, t: m.t ?? this.s.t, ...m };
     (this.s.chats[chat] ??= []).push(msg);
+    this.quietJumps = 0;
     if (m.from !== 'player' && m.from !== 'system') {
       this.s.unread[chat] = (this.s.unread[chat] ?? 0) + 1;
       this.d.onIncoming?.(chat, msg);
@@ -429,7 +436,7 @@ export class Engine {
       model: this.d.model(),
       maxTokens: 1024,
       schema: REPLY_SCHEMA as unknown as Record<string, unknown>,
-      meta: { charId: ch.id, situation: job.situation },
+      meta: { charId: ch.id, situation: job.situation, t: this.s.t },
     };
     const waits = [2000, 4000, 8000];
     for (let attempt = 0; ; attempt++) {
@@ -461,16 +468,28 @@ export class Engine {
       this.lastActivity = now;
       return;
     }
-    if (now - this.lastActivity < TEMPO[this.d.tempo()].silence * 1000) return;
+    if (now - this.lastActivity < this.silenceMs()) return;
     this.lastActivity = now;
     this.jump(true);
   }
 
-  /** Flyttar klockan 20–45 min (eller till nästa uppvaknande om alla sover), men aldrig förbi nästa händelse. */
+  /** Hur länge det ska vara tyst innan klockan hoppar. Kortare om förra hoppet inte gav något. */
+  silenceMs(): number {
+    // Första sms:et ska inte dröja: spelaren har just satt i kortet och tittar på en tom lista.
+    if (this.s.nextId <= 1) return 4000;
+    const base = TEMPO[this.d.tempo()].silence * 1000;
+    return this.quietJumps > 0 ? Math.max(6000, base / 2) : base;
+  }
+
+  /**
+   * Flyttar klockan 20–45 min, eller 45–90 min om nästa händelse är mer än fyra timmar bort
+   * (eller till nästa uppvaknande om alla sover), men aldrig förbi nästa händelse.
+   */
   jump(initiative: boolean) {
     const t = this.s.t;
     const next = this.nextEventTime();
-    let target = t + Math.round(between(this.d.rng, 20, 45));
+    const far = next == null || next - t > 240;
+    let target = t + Math.round(far ? between(this.d.rng, 45, 90) : between(this.d.rng, 20, 45));
     const alive = this.c.characters.filter((ch) => isAlive(ch, t));
     if (alive.length && alive.every((ch) => !isAwake(ch.schedule, t))) {
       target = Math.max(target, Math.min(...alive.map((ch) => nextWake(ch.schedule, t))));
@@ -478,6 +497,9 @@ export class Engine {
     if (next != null) target = Math.min(target, Math.max(next, t));
     if (next == null && this.s.endReached) return;
     this.advance(target, initiative);
+    // Ett tyst hopp: ingen händelse blev aktuell och ingen fick en tur.
+    const eventDue = next != null && this.s.t >= next;
+    this.quietJumps = this.queue.length || eventDue ? 0 : this.quietJumps + 1;
   }
 
   /** Spola fram: hoppa direkt till nästa schemalagda händelse. */

@@ -66,9 +66,9 @@ export function pickGroupTurns(scores: Score[], depth: number, rng: Rng): CharId
   return picks;
 }
 
-/** Initiativ vid tystnad: 35 % chans, viktat på talk och stress. */
+/** Initiativ vid tystnad: 50 % chans, viktat på talk och stress. */
 export function pickInitiative(c: CaseFile, s: GameState, rng: Rng): CharId | undefined {
-  if (rng() >= 0.35) return undefined;
+  if (rng() >= 0.5) return undefined;
   const candidates = c.characters.filter((ch) => {
     const chat = s.chats[ch.id];
     return chat && chat.length > 0 && canAct(ch, s) && !s.agents[ch.id].pending.length;

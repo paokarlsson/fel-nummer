@@ -15,7 +15,7 @@ Personerna i spelet är självstyrande AI-agenter (Claude). Det finns ingen regi
 - Tempo, modell, tema, aviseringar, sparfiler och utgiftsgräns ställer du in under Inställningar.
 - Lägg till `?debug` i adressen för att se agenternas stress, kvoter och logg.
 
-Ett fall tar 1–2 timmar. Med standardmodellen (Claude Haiku 5.5) kostar ett genomspelat fall oftast några kronor.
+Ett fall tar ungefär en timme på standardtempot. Med standardmodellen (Claude Haiku 5.5) kostar ett genomspelat fall oftast några kronor.
 
 ## Utveckling
 
@@ -26,6 +26,8 @@ npm test           # enhetstester (motor, spärrar, fall)
 npm run build      # bygger till dist/
 npm run e2e        # röktest i Chromium: spelar igenom Lottogänget i demoläge (kräver bygget)
 npm run icons      # ritar om PNG-ikonerna från public/icons/icon.svg
+npm run pace       # mäter hur lång tid ett fall tar per tempo (simulerad klocka)
+node tests/sim/play.mjs <mapp> [speed] [nummer]   # speltest i Chromium: en skriptad spelare spelar demon och pekar ut numret
 ```
 
 Push till `main` bygger och publicerar till GitHub Pages (`.github/workflows/deploy.yml`). I repots inställningar ska Pages-källan vara **GitHub Actions**.
@@ -54,7 +56,7 @@ Ett fall är en enda fil, `public/cases/<id>/case.json`, plus eventuella bilder 
    - `schedule` (vaken/sover, gärna över midnatt), `talk` (0–1, hur pratsam), `dailyBudget` (max turer per dag) och `stress` (0–10)
    - `aliveUntil` för den som dör (hens nummer ger sedan ✓ i stället för ✓✓)
    - `guards` med `neverSay`-mönster, t.ex. att mördaren aldrig får erkänna
-   - `mockLines`: repliker för demoläget
+   - `mockLines`: repliker för demoläget, i tur och ordning. Skriv `{ "from": "2 09:00", "text": "…" }` för en rad som inte får komma före en viss tid (t.ex. ett alibi efter mordet).
 4. **Tjänster** (`services`): nummer som inte är personer, t.ex. polisen eller en tidning. De har `autoReply` eller slumpade `replies`.
 5. **Händelser** (`events`) sker vid sin tid. De kan skicka sms (`text`, `news`, `image` med `alt`), ändra stress, skapa grupper (`createGroup`), få gruppen att reagera (`react`), radera sig själva (`deleteAfter`) eller bara ske under ett villkor (`if: { "playerRevealed": "goran" }`, alltså när Göran har förstått att du är en främling). En händelse med `end: true` är slutpunkten.
 6. **Slut** (`endings`): vem som kan pekas ut, vem som är skyldig, texter för rätt och fel (`{name}` ersätts) och valfria val före utpekandet.

@@ -22,6 +22,8 @@ export interface Guard {
   log?: string;
 }
 
+export type MockLine = string | { from: string; text: string };
+
 export interface CaseCharacter {
   id: CharId;
   name: string;
@@ -47,8 +49,8 @@ export interface CaseCharacter {
   aliveUntil: string | null;
   guards?: Guard[];
   promptExtra?: string;
-  /** Korta repliker för demoläget utan nyckel. */
-  mockLines?: string[];
+  /** Korta repliker för demoläget utan nyckel. Med "from" används raden först från den tiden. */
+  mockLines?: MockLine[];
 }
 
 export interface CaseService {

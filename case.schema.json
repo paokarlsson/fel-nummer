@@ -51,7 +51,20 @@
           "aliveUntil": { "anyOf": [{ "$ref": "#/$defs/at" }, { "type": "null" }] },
           "guards": { "type": "array", "items": { "type": "object", "required": ["type", "pattern"], "properties": { "type": { "const": "neverSay" }, "pattern": { "type": "string" }, "log": { "type": "string" } } } },
           "promptExtra": { "type": "string" },
-          "mockLines": { "type": "array", "items": { "type": "string" } }
+          "mockLines": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                { "type": "string" },
+                {
+                  "type": "object",
+                  "required": ["from", "text"],
+                  "properties": { "from": { "$ref": "#/$defs/at" }, "text": { "type": "string" } },
+                  "additionalProperties": false
+                }
+              ]
+            }
+          }
         }
       }
     },

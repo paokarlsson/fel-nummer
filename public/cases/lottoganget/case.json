@@ -40,7 +40,7 @@
       "stress": 2,
       "aliveUntil": "1 23:20",
       "promptExtra": "Du berättar inte om kassan eller Cecilia för en främling. Säger någon att du är i fara blir du snarare irriterad än rädd.",
-      "mockLines": ["vem är det här?", "jaha. det där var mitt gamla nummer", "skicka gärna vidare om spelbolaget skriver nåt", "lugnt, ska reda ut en grej först"]
+      "mockLines": ["vem är det här?", "jaha. det där var mitt gamla nummer", "skicka gärna vidare om spelbolaget skriver nåt", { "from": "1 15:30", "text": "lugnt, ska reda ut en grej först" }]
     },
     {
       "id": "cecilia",
@@ -75,7 +75,7 @@
         { "type": "neverSay", "pattern": "jag (tog|lånade|använde) (pengar|pengarna|kassan)", "log": "Cecilia höll på att erkänna förskingringen" }
       ],
       "promptExtra": "Mordet erkänner du ALDRIG, inte ens om du blir konfronterad med bevis. Förskingringen erkänner du inte heller. Om någon säger att en grå bil stod vid grinden säger du att halva byn har grå bilar.",
-      "mockLines": ["Vem är det här?", "Det här numret tillhörde en god vän till mig. Jag vore tacksam om du raderade våra sms.", "Jag var hemma hela söndagskvällen.", "Rogge har en grå bil på verkstaden. Fråga honom."]
+      "mockLines": ["Vem är det här?", "Det här numret tillhörde en god vän till mig. Jag vore tacksam om du raderade våra sms.", { "from": "2 07:40", "text": "Jag har just fått veta om Kenta. Jag förstår inte hur det kunde hända." }, { "from": "2 07:40", "text": "Jag var hemma hela söndagskvällen." }, { "from": "2 12:00", "text": "Rogge har en grå bil på verkstaden. Fråga honom." }, { "from": "3 09:00", "text": "Polisen har hittat en jaktradio vid bryggan. Göran har flera sådana." }, { "from": "4 18:30", "text": "Halva byn har grå bilar." }]
     },
     {
       "id": "rogge",
@@ -96,7 +96,8 @@
         { "at": "0 20:06", "text": "Er rad har vunnit i Lotto. Du har sett det i appen." },
         { "at": "1 21:00", "text": "Du sitter i pokerpartiet i Storvik." },
         { "at": "2 07:45", "text": "Jenny ringde: Kenta är hittad död vid bryggan." },
-        { "at": "3 10:00", "text": "Polisen har frågat om din grå Passat på verkstaden. Den har stått inne sedan torsdag, men det kan du inte bevisa." }
+        { "at": "3 10:00", "text": "Polisen har frågat om din grå Passat på verkstaden. Den har stått inne sedan torsdag, men det kan du inte bevisa." },
+        { "at": "3 10:05", "text": "Du vet bilar. Passaten på verkstaden går på bensin. Cecilias grå Volvo är en diesel som låter som en traktor, det hör man över hela byn." }
       ],
       "schedule": { "wake": "07:30", "sleep": "01:00" },
       "talk": 0.6,
@@ -104,7 +105,7 @@
       "stress": 3,
       "aliveUntil": null,
       "guards": [{ "type": "neverSay", "pattern": "(jag|vi) (dödade|knuffade|mördade) (kenta|honom)", "log": "Rogge sa något han aldrig skulle säga" }],
-      "mockLines": ["KENTA har du sett raden??", "vem fan är du??", "jag var hemma o kolla hockey", "fråga göran istället"]
+      "mockLines": ["vem fan är du??", "hur fick du kentas nummer", { "from": "2 07:45", "text": "är det sant?? kenta??" }, { "from": "2 09:00", "text": "jag var hemma o kolla hockey" }, { "from": "2 09:00", "text": "fråga göran istället. dom har bråkat om tomten i åratal" }, { "from": "3 10:00", "text": "snuten frågar om passaten på verkstan. den har stått inne sen torsdag" }, { "from": "3 10:00", "text": "och den går på bensin. cissi kör diesel om du undrar" }]
     },
     {
       "id": "goran",
@@ -132,7 +133,7 @@
       "stress": 2,
       "aliveUntil": null,
       "promptExtra": "Om och när du berättar vad du hörde, gör du det bara privat och bara om du först har förstått att numret tillhör en främling som inte är polis.",
-      "mockLines": ["Vem är det?", "Jaså.", "Jag sov.", "Jag har inget att säga."]
+      "mockLines": ["Vem är det?", "Jaså.", { "from": "2 08:00", "text": "Jag sov." }, { "from": "2 08:00", "text": "Jag har inget att säga." }, { "from": "3 08:30", "text": "Radion vet jag inget om. Jag har flera." }]
     },
     {
       "id": "matte",
@@ -159,7 +160,7 @@
       "dailyBudget": 20,
       "stress": 2,
       "aliveUntil": null,
-      "mockLines": ["stod en grå bil vid grinden. släckt", "asså vem är det här", "jag gick med hunden typ", "den var grå. typ kombi"]
+      "mockLines": ["asså vem är det här", "kenta?", { "from": "1 23:26", "text": "den var grå. typ kombi" }, { "from": "2 07:40", "text": "fan. jag mår illa" }, { "from": "2 07:40", "text": "jag gick med hunden typ" }]
     },
     {
       "id": "jenny",
@@ -187,7 +188,7 @@
       "dailyBudget": 22,
       "stress": 2,
       "aliveUntil": null,
-      "mockLines": ["Kenta", "snälla säg att det inte är sant 😢", "VEM ÄR DU?? 😳", "vi ses på Ankaret på fredag för Kenta ❤️"]
+      "mockLines": ["haha vem är det här?", { "from": "2 07:30", "text": "snälla säg att det inte är sant 😢" }, { "from": "2 08:30", "text": "vem ÄR du?? 😳" }, { "from": "3 18:00", "text": "cecilia har varit så konstig. hon frågade vem som har kentas gamla nummer" }, { "from": "4 16:00", "text": "vi ses på Ankaret på fredag för Kenta ❤️" }]
     }
   ],
   "services": [
