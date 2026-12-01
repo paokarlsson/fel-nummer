@@ -309,3 +309,32 @@ describe('samtalstakt', () => {
     expect(s.t - before).toBeGreaterThanOrEqual(20);
   });
 });
+
+describe('händelser med egna ord', () => {
+  it('låter en person som redan pratar med spelaren skriva själv, och hoppar över fortsättningen', async () => {
+    const said: string[] = [];
+    const llm: LlmProvider = {
+      id: 'test',
+      complete: async (req) => {
+        if (req.prompt.includes('Det här händer just nu')) said.push(req.meta!.charId);
+        return { text: JSON.stringify({ text: 'egna ord', kanal: 'privat', stress: 0, radera: false, forstar: false }) };
+      },
+      validateKey: async () => true,
+    };
+    const { e, s } = engine(lotto, { provider: llm });
+    while (s.t < parseAt('1 14:31')) {
+      e.skip();
+      await e.idle();
+    }
+    e.playerSend('matte', 'hej, det här är inte kenta längre');
+    await e.idle();
+    while (s.t < parseAt('1 23:30')) {
+      e.skip();
+      await e.idle();
+    }
+    const texts = s.chats.matte.map((m) => m.text);
+    expect(said).toContain('matte');
+    expect(texts).not.toContain('stod en grå bil vid grinden. släckt');
+    expect(texts).not.toContain('du är väl i stan?');
+  });
+});

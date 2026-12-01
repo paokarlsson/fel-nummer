@@ -110,6 +110,8 @@
           "stress": { "type": "object", "additionalProperties": { "type": "number" } },
           "react": { "type": "boolean" },
           "deleteAfter": { "type": "number" },
+          "nudge": { "type": "string", "description": "Situationen för personen. Pratar hen redan med spelaren skriver hen själv utifrån den i stället för text." },
+          "followUp": { "type": "boolean", "description": "Fortsättning på förra händelsen. Hoppas över om den skrevs med egna ord." },
           "createGroup": {
             "type": "object",
             "required": ["id", "name", "createdBy", "members"],

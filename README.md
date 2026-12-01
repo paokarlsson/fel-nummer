@@ -52,13 +52,14 @@ Ett fall är en enda fil, `public/cases/<id>/case.json`, plus eventuella bilder 
 3. **Personer** (`characters`): varje person får
    - `bio`, `style` (hur hen skriver), `secret`, `cover` (versionen utåt), `story` och `goals`
    - `knows`: rader med tid. En person vet bara det som har hänt hittills.
+   - `later`: senare versioner av `secret`, `cover`, `story`, `goals` m.fl. med en tid (`at`). Allt i grundfälten vet personen från start, så skriv dem som läget vid fallets början och lägg det som händer sen i `later`. Annars beter sig mördaren skyldigt innan mordet har skett.
    - `aboutPlayer`: vad personen tror om ditt nummer i början
    - `schedule` (vaken/sover, gärna över midnatt), `talk` (0–1, hur pratsam), `dailyBudget` (max turer per dag) och `stress` (0–10)
    - `aliveUntil` för den som dör (hens nummer ger sedan ✓ i stället för ✓✓)
    - `guards` med `neverSay`-mönster, t.ex. att mördaren aldrig får erkänna
    - `mockLines`: repliker för demoläget, i tur och ordning. Skriv `{ "from": "2 09:00", "text": "…" }` för en rad som inte får komma före en viss tid (t.ex. ett alibi efter mordet).
 4. **Tjänster** (`services`): nummer som inte är personer, t.ex. polisen eller en tidning. De har `autoReply` eller slumpade `replies`.
-5. **Händelser** (`events`) sker vid sin tid. De kan skicka sms (`text`, `news`, `image` med `alt`), ändra stress, skapa grupper (`createGroup`), få gruppen att reagera (`react`), radera sig själva (`deleteAfter`) eller bara ske under ett villkor (`if: { "playerRevealed": "goran" }`, alltså när Göran har förstått att du är en främling). En händelse med `end: true` är slutpunkten.
+5. **Händelser** (`events`) sker vid sin tid. De kan skicka sms (`text`, `news`, `image` med `alt`), ändra stress, skapa grupper (`createGroup`), få gruppen att reagera (`react`), radera sig själva (`deleteAfter`) eller bara ske under ett villkor (`if: { "playerRevealed": "goran" }`, alltså när Göran har förstått att du är en främling). En händelse med `end: true` är slutpunkten. Ge en händelse från en person en `nudge` (situationen, t.ex. "du ser en grå bil vid grinden") så skriver personen själv om hen redan pratar med spelaren, i stället för manustexten som är skriven till den förra ägaren. `followUp: true` på nästa rad hoppar över den när personen har skrivit själv.
 6. **Slut** (`endings`): vem som kan pekas ut, vem som är skyldig, texter för rätt och fel (`{name}` ersätts) och valfria val före utpekandet.
 7. **Sanningen** (`truth`): tidslinjen och allas hemligheter, som visas efter slutet.
 

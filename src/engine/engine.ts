@@ -17,7 +17,7 @@ export const TEMPO: Record<Tempo, { factor: number; silence: number }> = {
 
 type Job =
   | { kind: 'event'; ev: CaseEvent }
-  | { kind: 'turn'; who: CharId; situation: Situation; chat: ChatId; depth: number }
+  | { kind: 'turn'; who: CharId; situation: Situation; chat: ChatId; depth: number; nudge?: string }
   | { kind: 'service'; id: string; text: string };
 
 /** Högst så här många turer per person och spelad timme. Sedan svarar hen efter nästa hopp. */
@@ -51,6 +51,8 @@ export class Engine {
   lastActivity: number;
   /** Antal klockhopp i rad där ingenting hände. Då hoppar klockan snabbare nästa gång. */
   private quietJumps = 0;
+  /** Personen som senast skrev en händelse med egna ord (dess fortsättningar hoppas över). */
+  private nudged: CharId | undefined;
 
   constructor(
     readonly c: CaseFile,
@@ -250,7 +252,7 @@ export class Engine {
       this.push(job.id, { from: job.id, text: job.text });
       return;
     }
-    return this.runTurn(job);
+    await this.runTurn(job);
   }
 
   // ---------- händelser ----------
@@ -286,6 +288,23 @@ export class Engine {
     if (ev.from && (ev.text || ev.news || ev.image)) {
       const chat = ev.to ?? ev.from;
       const ch = this.char(ev.from);
+      // En fortsättning på en händelse som personen redan har skrivit med egna ord.
+      if (ev.followUp && this.nudged === ev.from) {
+        this.log(ch?.name ?? ev.from, 'event', `hoppade över "${ev.text ?? ''}" (skrev själv)`);
+        return;
+      }
+      this.nudged = undefined;
+      // Pratar personen redan med spelaren skriver hen själv utifrån situationen, i stället för manuset.
+      if (ch && ev.nudge && !ev.to && this.d.provider.id !== 'mock' && isAlive(ch, this.s.t) && this.talksWithPlayer(ch.id)) {
+        this.log(ch.name, 'event', `skriver själv: ${ev.nudge}`);
+        const sent = await this.runTurn({ kind: 'turn', who: ch.id, situation: 'event', chat: ch.id, depth: 0, nudge: ev.nudge });
+        if (sent) {
+          this.nudged = ch.id;
+          if (ev.end) this.endEvent();
+          this.changed();
+          return;
+        }
+      }
       if (ch) {
         this.typing[chat] = ch.id;
         this.changed();
@@ -297,12 +316,19 @@ export class Engine {
       if (ev.deleteAfter) this.scheduleDelete(msg, ev.deleteAfter * 1000);
       if (ev.react && this.isGroup(chat)) this.groupReact(chat, 0);
     }
-    if (ev.end) {
-      this.s.endReached = true;
-      this.log('händelse', 'event', 'fallets slutpunkt');
-      this.d.onNotice?.('end');
-    }
+    if (ev.end) this.endEvent();
     this.changed();
+  }
+
+  private endEvent() {
+    this.s.endReached = true;
+    this.log('händelse', 'event', 'fallets slutpunkt');
+    this.d.onNotice?.('end');
+  }
+
+  /** Personen har förstått att numret har bytt ägare, eller spelaren har skrivit till hen. */
+  private talksWithPlayer(id: CharId): boolean {
+    return !!this.s.agents[id]?.revealed || (this.s.chats[id] ?? []).some((m) => m.from === 'player');
   }
 
   private scheduleDelete(msg: Message, ms: number) {
@@ -329,30 +355,33 @@ export class Engine {
 
   // ---------- agentturer ----------
 
-  private async runTurn(job: Extract<Job, { kind: 'turn' }>) {
+  /** Kör en agenttur. Returnerar true om personen skickade något. */
+  private async runTurn(job: Extract<Job, { kind: 'turn' }>): Promise<boolean> {
     const ch = this.char(job.who);
-    if (!ch) return;
+    if (!ch) return false;
+    const forced = job.situation === 'event';
     const a = this.s.agents[ch.id];
     await this.d.sleep(between(this.d.rng, 1500, 4000) * this.f);
-    if (!isAlive(ch, this.s.t)) return;
-    if (!canAct(ch, this.s)) {
+    if (!isAlive(ch, this.s.t)) return false;
+    if (!forced && !canAct(ch, this.s)) {
       if (job.situation === 'reply' && !a.pending.includes(job.chat)) a.pending.push(job.chat);
       this.log(ch.name, 'abstain', isAwake(ch.schedule, this.s.t) ? 'slut på dagens kvot' : 'sover');
-      return;
+      return false;
     }
     // Ingen sms:ar i timmar i sträck: efter några svar blir personen upptagen en stund.
     const recent = (a.recent ?? []).filter((x) => x > this.s.t - 60);
-    if (job.situation !== 'group' && recent.length >= TURNS_PER_HOUR) {
+    if (!forced && job.situation !== 'group' && recent.length >= TURNS_PER_HOUR) {
       if (job.situation === 'reply' && !a.pending.includes(job.chat)) a.pending.push(job.chat);
       this.log(ch.name, 'abstain', 'upptagen, svarar senare');
-      return;
+      return false;
     }
     const limit = this.d.callLimit?.() ?? 0;
     if (limit > 0 && this.s.usage.calls >= limit) {
+      if (forced) return false;
       this.queue.unshift(job);
       this.halt();
       this.d.onNotice?.('budget');
-      return;
+      return false;
     }
 
     // Visa "skriver…" medan agenten formulerar sig.
@@ -367,13 +396,14 @@ export class Engine {
       this.typing[typingChat] = undefined;
       const err = e instanceof LlmError ? e : new LlmError('other', String(e));
       if (err.kind === 'auth') {
+        if (forced) return false;
         this.queue.unshift(job);
         this.halt();
         this.d.onNotice?.('auth', err.message);
-        return;
+        return false;
       }
       this.log(ch.name, 'error', `${err.kind}: ${err.message} (räknas som att hen avstår)`);
-      return;
+      return false;
     }
 
     const reply = raw ? parseAgentReply(raw) : null;
@@ -382,7 +412,7 @@ export class Engine {
       this.changed();
       this.log(ch.name, 'abstain', reply ? 'avstod' : 'ogiltigt svar, avstår');
       this.applyMood(ch, reply?.stress ?? 0, reply?.forstar ?? false);
-      return;
+      return false;
     }
     const text = cleanText(reply.text);
     const guard = violatedGuard(ch, text);
@@ -390,7 +420,7 @@ export class Engine {
       this.typing[typingChat] = undefined;
       this.changed();
       this.log(ch.name, 'guard', `${guard.log ?? 'stoppad av spärr'}: "${text}"`);
-      return;
+      return false;
     }
 
     // Kanal: bara grupper personen är med i, annars privat till spelaren.
@@ -429,6 +459,7 @@ export class Engine {
     this.s.t = next == null ? later : Math.min(later, Math.max(this.s.t, next));
     this.changed();
     if (this.isGroup(chat)) this.groupReact(chat, job.depth + 1);
+    return true;
   }
 
   private applyMood(ch: CaseCharacter, stress: number, forstar: boolean) {
@@ -444,7 +475,7 @@ export class Engine {
   private async callWithBackoff(ch: CaseCharacter, job: Extract<Job, { kind: 'turn' }>): Promise<string> {
     const req = {
       system: buildSystem(this.c, ch, this.s.t),
-      prompt: buildPrompt(this.c, this.s, ch, job.situation, job.chat),
+      prompt: buildPrompt(this.c, this.s, ch, job.situation, job.chat, job.nudge),
       model: this.d.model(),
       maxTokens: 1024,
       schema: REPLY_SCHEMA as unknown as Record<string, unknown>,

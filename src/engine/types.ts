@@ -96,6 +96,13 @@ export interface CaseEvent {
   /** Raderas efter några sekunder. */
   deleteAfter?: number;
   if?: { playerRevealed?: CharId; flag?: string; notFlag?: string };
+  /**
+   * Situationen för personen. Om hen redan pratar med spelaren skriver hen själv utifrån den
+   * (i stället för text), så att manuset inte krockar med samtalet. Demoläget använder alltid text.
+   */
+  nudge?: string;
+  /** Fortsättning på förra händelsen från samma person. Hoppas över om den skrevs med egna ord. */
+  followUp?: boolean;
   end?: boolean;
 }
 

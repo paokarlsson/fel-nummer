@@ -3,7 +3,7 @@ import type { CaseFile, CaseCharacter, ChatId } from './types';
 import type { GameState, Message } from './state';
 import { clock, parseAt, shortWeekday, weekday } from './time';
 
-export type Situation = 'reply' | 'group' | 'initiative';
+export type Situation = 'reply' | 'group' | 'initiative' | 'event';
 
 export const REPLY_SCHEMA = {
   type: 'object',
@@ -116,6 +116,7 @@ export function buildPrompt(
   ch: CaseCharacter,
   situation: Situation,
   chatId: ChatId,
+  nudge?: string,
 ): string {
   const a = s.agents[ch.id];
   ch = asOf(ch, s.t);
@@ -149,6 +150,8 @@ export function buildPrompt(
   if (situation === 'group') parts.push(`Det har kommit nya sms i gruppen "${s.groups[chatId]?.name}". Skriv i gruppen, skriv privat till ${c.player.number}, eller avstå.`);
   if (situation === 'initiative')
     parts.push(`Det har varit tyst ett tag. Hör av dig privat till ${c.player.number} bara om du har ett eget skäl just nu. Annars avstår du.`);
+  if (situation === 'event')
+    parts.push(`Det här händer just nu: ${nudge ?? ''}\nSkriv privat till ${c.player.number} om det, utifrån det du vet om vem som har numret. Avstå bara om det verkligen inte passar.`);
   parts.push('', 'Svara med JSON.');
   return parts.join('\n');
 }
