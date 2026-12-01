@@ -51,6 +51,24 @@
           "aliveUntil": { "anyOf": [{ "$ref": "#/$defs/at" }, { "type": "null" }] },
           "guards": { "type": "array", "items": { "type": "object", "required": ["type", "pattern"], "properties": { "type": { "const": "neverSay" }, "pattern": { "type": "string" }, "log": { "type": "string" } } } },
           "promptExtra": { "type": "string" },
+          "later": {
+            "type": "array",
+            "description": "Fält som ersätter grundfälten från en viss tid, så att personen inte vet om framtiden i förväg.",
+            "items": {
+              "type": "object",
+              "required": ["at"],
+              "properties": {
+                "at": { "$ref": "#/$defs/at" },
+                "secret": { "type": "string" },
+                "cover": { "type": "string" },
+                "story": { "type": "string" },
+                "goals": { "type": "string" },
+                "aboutPlayer": { "type": "string" },
+                "promptExtra": { "type": "string" }
+              },
+              "additionalProperties": false
+            }
+          },
           "mockLines": {
             "type": "array",
             "items": {

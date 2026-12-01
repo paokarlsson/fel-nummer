@@ -10,7 +10,7 @@ import { MockProvider } from '../src/llm/mock';
 import { parseAgentReply, splitSms, violatedGuard, cleanText } from '../src/engine/guards';
 import { groupScores, pickGroupTurns, mentions } from '../src/engine/turns';
 import { validateCase } from '../src/engine/validate';
-import { buildPrompt } from '../src/engine/prompt';
+import { buildPrompt, buildSystem } from '../src/engine/prompt';
 import { LlmError, type LlmProvider } from '../src/llm/provider';
 
 const casesDir = 'public/cases';
@@ -264,5 +264,48 @@ describe('demoläget', () => {
     await e.idle();
     expect(s.agents.rogge.revealed).toBe(true);
     expect(s.agents.goran.revealed).toBe(false);
+  });
+});
+
+describe('senare faser', () => {
+  it('personerna vet inte om framtiden i förväg', () => {
+    const cecilia = lotto.characters.find((c) => c.id === 'cecilia')!;
+    const goran = lotto.characters.find((c) => c.id === 'goran')!;
+    expect(buildSystem(lotto, cecilia, parseAt('0 22:48'))).not.toMatch(/knuffa/);
+    expect(buildSystem(lotto, cecilia, parseAt('2 09:00'))).toMatch(/knuffa/);
+    expect(buildSystem(lotto, goran, parseAt('0 21:34'))).not.toMatch(/plask/);
+    expect(buildSystem(lotto, goran, parseAt('3 09:00'))).toMatch(/plask/);
+  });
+  it('inga grundfält nämner söndag natt', () => {
+    for (const ch of lotto.characters) {
+      const base = [ch.secret, ch.cover, ch.story, ch.goals].join(' ');
+      expect(base, ch.id).not.toMatch(/söndag (natt|kväll)|plask|knuffa/i);
+    }
+  });
+});
+
+describe('samtalstakt', () => {
+  it('svarar högst fem gånger i timmen och tar resten efter nästa hopp', async () => {
+    const always: LlmProvider = {
+      id: 'always',
+      complete: async () => ({ text: JSON.stringify({ text: 'ja', kanal: 'privat', stress: 0, radera: false, forstar: false }) }),
+      validateKey: async () => true,
+    };
+    const { e, s } = engine(lotto, { provider: always });
+    e.skip();
+    await e.idle();
+    for (let i = 0; i < 8; i++) {
+      e.playerSend('rogge', `fråga ${i}`);
+      await e.idle();
+    }
+    expect(s.agents.rogge.recent!.length).toBeLessThanOrEqual(5);
+    expect(s.agents.rogge.pending).toContain('rogge');
+    const before = s.t;
+    for (let i = 0; i < 5 && s.agents.rogge.pending.length; i++) {
+      e.jump(false);
+      await e.idle();
+    }
+    expect(s.agents.rogge.pending).not.toContain('rogge');
+    expect(s.t - before).toBeGreaterThanOrEqual(20);
   });
 });

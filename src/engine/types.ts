@@ -22,6 +22,17 @@ export interface Guard {
   log?: string;
 }
 
+/** Fält som ersätter personens grundfält från en viss tid (t.ex. efter mordet). */
+export interface LaterPhase {
+  at: string;
+  secret?: string;
+  cover?: string;
+  story?: string;
+  goals?: string;
+  aboutPlayer?: string;
+  promptExtra?: string;
+}
+
 export type MockLine = string | { from: string; text: string };
 
 export interface CaseCharacter {
@@ -49,6 +60,8 @@ export interface CaseCharacter {
   aliveUntil: string | null;
   guards?: Guard[];
   promptExtra?: string;
+  /** Senare versioner av hemlighet, historia, mål m.m. Personen vet inte om dem i förväg. */
+  later?: LaterPhase[];
   /** Korta repliker för demoläget utan nyckel. Med "from" används raden först från den tiden. */
   mockLines?: MockLine[];
 }

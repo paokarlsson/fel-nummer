@@ -25,6 +25,8 @@ export interface AgentState {
   pending: ChatId[];
   last: string;
   revealed: boolean;
+  /** Speltid för personens senaste turer (för att begränsa till några svar i timmen). */
+  recent?: number[];
 }
 
 export interface LogEntry {

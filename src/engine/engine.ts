@@ -20,6 +20,9 @@ type Job =
   | { kind: 'turn'; who: CharId; situation: Situation; chat: ChatId; depth: number }
   | { kind: 'service'; id: string; text: string };
 
+/** Högst så här många turer per person och spelad timme. Sedan svarar hen efter nästa hopp. */
+export const TURNS_PER_HOUR = 5;
+
 export type EngineNotice = 'auth' | 'rate' | 'rate-ok' | 'budget' | 'end';
 
 export interface EngineDeps {
@@ -337,6 +340,13 @@ export class Engine {
       this.log(ch.name, 'abstain', isAwake(ch.schedule, this.s.t) ? 'slut på dagens kvot' : 'sover');
       return;
     }
+    // Ingen sms:ar i timmar i sträck: efter några svar blir personen upptagen en stund.
+    const recent = (a.recent ?? []).filter((x) => x > this.s.t - 60);
+    if (job.situation !== 'group' && recent.length >= TURNS_PER_HOUR) {
+      if (job.situation === 'reply' && !a.pending.includes(job.chat)) a.pending.push(job.chat);
+      this.log(ch.name, 'abstain', 'upptagen, svarar senare');
+      return;
+    }
     const limit = this.d.callLimit?.() ?? 0;
     if (limit > 0 && this.s.usage.calls >= limit) {
       this.queue.unshift(job);
@@ -406,15 +416,17 @@ export class Engine {
     this.typing[chat] = undefined;
 
     a.used[dayIndex(this.s.t)] = (a.used[dayIndex(this.s.t)] ?? 0) + 1;
+    a.recent = [...recent, this.s.t];
     a.last = text;
     a.pending = a.pending.filter((x) => x !== chat && x !== job.chat);
     this.applyMood(ch, reply.stress, reply.forstar);
     this.log(ch.name, 'turn', `${chat === ch.id ? 'privat' : this.s.groups[chat].name}: ${text.replace(/\n/g, ' / ')}`);
     if (reply.radera && a.stress >= 6 && last) this.scheduleDelete(last, 3500);
 
-    // Tiden går lite medan folk skriver, men aldrig förbi nästa händelse.
+    // Tiden går några minuter medan folk skriver, men aldrig förbi nästa händelse.
     const next = this.nextEventTime();
-    this.s.t = next == null ? this.s.t + 1 : Math.min(this.s.t + 1, Math.max(this.s.t, next));
+    const later = this.s.t + Math.round(between(this.d.rng, 2, 4));
+    this.s.t = next == null ? later : Math.min(later, Math.max(this.s.t, next));
     this.changed();
     if (this.isGroup(chat)) this.groupReact(chat, job.depth + 1);
   }
@@ -431,7 +443,7 @@ export class Engine {
 
   private async callWithBackoff(ch: CaseCharacter, job: Extract<Job, { kind: 'turn' }>): Promise<string> {
     const req = {
-      system: buildSystem(this.c, ch),
+      system: buildSystem(this.c, ch, this.s.t),
       prompt: buildPrompt(this.c, this.s, ch, job.situation, job.chat),
       model: this.d.model(),
       maxTokens: 1024,

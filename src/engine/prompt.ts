@@ -58,7 +58,16 @@ function transcript(c: CaseFile, s: GameState, viewer: CaseCharacter, chatId: Ch
     .join('\n');
 }
 
-export function buildSystem(c: CaseFile, ch: CaseCharacter): string {
+/** Personen som hen är vid tiden t: grundfälten, ersatta av de senare faser vars tid har kommit. */
+export function asOf(ch: CaseCharacter, t: number): CaseCharacter {
+  const phases = (ch.later ?? []).filter((p) => parseAt(p.at) <= t).sort((a, b) => parseAt(a.at) - parseAt(b.at));
+  let out = ch;
+  for (const { at: _at, ...fields } of phases) out = { ...out, ...fields };
+  return out;
+}
+
+export function buildSystem(c: CaseFile, person: CaseCharacter, t = Infinity): string {
+  const ch = asOf(person, t);
   const others = c.characters
     .filter((x) => x.id !== ch.id)
     .map((x) => `- ${x.fullName} ("${x.name}"): ${x.number}`)
@@ -89,6 +98,8 @@ export function buildSystem(c: CaseFile, ch: CaseCharacter): string {
     `- Du får avstå från att svara (text: null). Det är ofta det mest naturliga.`,
     `- Motsäg inte det du själv har skrivit tidigare. Du får ljuga, men håll ihop dina lögner.`,
     `- Avslöja inte din hemlighet frivilligt. Hitta inte på nya fakta om fallet som inte följer av din historia.`,
+    `- Du vet bara det som har hänt fram till nu. Skriv aldrig om händelser eller klockslag som ligger senare än just nu.`,
+    `- Allt sker i sms. Du ringer inte och träffar inte den du skriver med de här dagarna, så skriv inte att du är på väg eller väntar någonstans för att ses.`,
     ``,
     `SVARSFORMAT: endast JSON med fälten`,
     `text (dina sms, en rad per sms, eller null), kanal ("privat" = till ${c.player.number} privat, "grupp" = i gruppen),`,
@@ -107,6 +118,7 @@ export function buildPrompt(
   chatId: ChatId,
 ): string {
   const a = s.agents[ch.id];
+  ch = asOf(ch, s.t);
   const known = ch.knows.filter((k) => parseAt(k.at) <= s.t).map((k) => `- ${k.text}`);
   const groups = Object.entries(s.groups).filter(([, g]) => g.members.includes(ch.id));
   const parts: string[] = [
