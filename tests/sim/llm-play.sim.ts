@@ -16,7 +16,8 @@ import { createHash } from 'node:crypto';
 import { cli } from './cli';
 import { World, type RigConfig } from './world';
 
-const c = JSON.parse(readFileSync('public/cases/lottoganget/case.json', 'utf8')) as CaseFile;
+/** CASE=<sökväg> spelar ett annat fall, t.ex. ett som fallgeneratorn har simulerat fram (tests/sim/forge.sim.ts). */
+const c = JSON.parse(readFileSync(process.env.CASE ?? 'public/cases/lottoganget/case.json', 'utf8')) as CaseFile;
 const PERSONA = process.env.LLM_PLAY ?? 'detektiv';
 const AGENT_MODEL = process.env.AGENT_MODEL ?? 'haiku';
 const PLAYER_MODEL = process.env.PLAYER_MODEL ?? 'sonnet';
@@ -24,10 +25,15 @@ const OUT = process.env.OUT ?? 'test-results';
 /** RIG=1 slår på det dolda lagret (tests/sim/world.ts). */
 const RIG = process.env.RIG === '1';
 const CFG = JSON.parse(readFileSync(process.env.RIG_CONFIG ?? 'tests/sim/rig.config.json', 'utf8')) as RigConfig;
+// Ett genererat fall vet själv när kroppen hittades; polisen förhör två timmar senare.
+if (c.truth.found) {
+  const f = parseAt(c.truth.found) + 120;
+  Object.assign(CFG, { bodyFound: c.truth.found, interviewsFrom: `${Math.floor(f / 1440)} ${clock(f)}` });
+}
 const SCENE_MODEL = process.env.SCENE_MODEL ?? CFG.sceneModel;
 /** STOP="D HH:MM": avbryt vid den speltiden (för korta prov av riggen). */
 const STOP = process.env.STOP ? parseAt(process.env.STOP) : Infinity;
-const TAG = process.env.TAG ?? (RIG ? `rig${CFG.version}` : 'bas');
+const TAG = process.env.TAG ?? (RIG ? `rig${CFG.version}` : 'bas') + (c.id === 'lottoganget' ? '' : `-${c.id}`);
 mkdirSync(OUT, { recursive: true });
 const file = `${OUT}/llm-${PERSONA}-${TAG}.md`;
 const eventsFile = `${OUT}/events-${PERSONA}-${TAG}.jsonl`;
@@ -118,7 +124,9 @@ function policeTips() {
 }
 
 // Ledtrådarna som spelet bygger på. Räknas som nådda när de står i ett sms till spelaren.
-const CLUES: Record<string, (from: string, text: string) => boolean> = {
+const CLUES: Record<string, (from: string, text: string) => boolean> = c.id !== 'lottoganget'
+  ? Object.fromEntries((c.endings.evidence ?? []).map((x) => [x.label, (f: string, t: string) => (!x.from || f === x.from) && new RegExp(x.pattern, 'i').test(t)]))
+  : {
   'grå bil vid grinden': (f, t) => f === 'matte' && /grå/i.test(t),
   'Cecilias förlåt': (f, t) => f === 'cecilia' && /förlåt/i.test(t),
   'Cecilia vill radera': (f, t) => f === 'cecilia' && /radera/i.test(t),

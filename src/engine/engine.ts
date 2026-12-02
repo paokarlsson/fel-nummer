@@ -166,6 +166,14 @@ export class Engine {
   private afterPlayerMessage(chat: ChatId) {
     const sv = this.c.services.find((x) => x.id === chat);
     if (sv) {
+      // Dynamiskt slut: när polisen har fått tillräckligt med bevis ber den om spelarens bedömning direkt.
+      const e = this.c.endings;
+      if (sv.id === this.tipTo && e.endOnEvidence && !this.s.endReached && this.evidenceGiven().length >= (e.minEvidence ?? 2)) {
+        this.queue = this.queue.filter((j) => !(j.kind === 'service' && j.id === sv.id));
+        this.log(sv.name, 'info', `har fått tillräckligt med bevis (${this.evidenceGiven().join(', ')})`);
+        this.enqueue({ kind: 'event', ev: { at: this.c.start, from: sv.id, text: e.endOnEvidence, end: true } });
+        return;
+      }
       const reply = sv.autoReply ?? (sv.replies?.length ? sv.replies[Math.floor(this.d.rng() * sv.replies.length)] : null);
       // Flera sms i rad (t.ex. vidarebefordringar) får ett svar, inte ett per sms.
       const queued = this.queue.some((j) => j.kind === 'service' && j.id === sv.id);

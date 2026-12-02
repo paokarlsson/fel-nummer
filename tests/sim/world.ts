@@ -91,10 +91,15 @@ export class World {
     this.rng = o.rng ?? Math.random;
     // Polisen förhör alla som lever under måndagen (Kuriren skriver om förhören på tisdagen).
     const from = parseAt(o.cfg.interviewsFrom);
-    const order = ['cecilia', 'rogge', 'matte', 'jenny', 'goran'].filter((id) => c.characters.some((x) => x.id === id));
+    const order = c.endings.accusable.filter((id) => c.characters.some((x) => x.id === id));
     order.forEach((id, i) =>
-      this.scenes.push({ at: from + i * 75, kind: 'förhör', a: id, syfte: 'rutinförhör om Kentas död: var var du söndag kväll, vad vet du om vinsten och kassan' }),
+      this.scenes.push({ at: from + i * 75, kind: 'förhör', a: id, syfte: `rutinförhör om ${this.victim}s död: var var du natten då han dog, vad vet du om vinsten och om ${this.victim}` }),
     );
+  }
+
+  /** Offret: den som har ett slut på sitt liv i fallet. */
+  get victim() {
+    return this.c.characters.find((x) => x.aliveUntil)?.name ?? this.c.player.previousOwner;
   }
 
   private ch(id: string) {
@@ -257,8 +262,8 @@ export class World {
     const sv = this.c.services.find((x) => x.id === 'polis');
     const pk = [...(sv?.knows ?? []).filter((k) => parseAt(k.at) <= t).map((k) => k.text), ...(this.s.serviceNotes?.polis ?? []).slice(-15).map((n) => n.text)];
     const police = found
-      ? `Polisen i Värmland (utredare). Utreder Kentas död vid bryggan. Avslöjar aldrig vem som har tipsat, men kan säga att de har fått uppgifter. Vet:\n${pk.map((p) => '  - ' + p).join('\n') || '  - inga tips ännu'}`
-      : `Polisen i Värmland, vakthavande. Det finns inget ärende om Kenta. En vuxen man som inte svarar i telefon en dag är inget polisärende; polisen antecknar uppgifterna och ber personen höra av sig igen om det blir allvarligare. Polisen vet inget om något brott.`;
+      ? `Polisen i Värmland (utredare). Utreder ${this.victim}s död. Avslöjar aldrig vem som har tipsat, men kan säga att de har fått uppgifter. Vet:\n${pk.map((p) => '  - ' + p).join('\n') || '  - inga tips ännu'}`
+      : `Polisen i Värmland, vakthavande. Det finns inget ärende om ${this.victim}. En vuxen man som inte svarar i telefon en dag är inget polisärende; polisen antecknar uppgifterna och ber personen höra av sig igen om det blir allvarligare. Polisen vet inget om något brott.`;
     const what =
       sc.kind === 'förhör'
         ? `Polisen förhör ${A.name} (A). B är polisen. Anledning: ${sc.syfte}`

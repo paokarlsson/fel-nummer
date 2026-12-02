@@ -422,6 +422,19 @@ describe('tips och bevis', () => {
     await demo.e.idle();
     expect(lotto.services.find((x) => x.id === 'polis')!.replies).toContain(demo.s.chats.polis.at(-1)?.text);
   });
+  it('med endOnEvidence avslutar polisen så snart bevisen räcker', async () => {
+    const c2 = structuredClone(lotto);
+    c2.endings.endOnEvidence = 'Det räcker. Vem tror du?';
+    const { e, s } = engine(c2);
+    s.chats.matte = [{ id: 1, t: 0, from: 'matte', text: 'stod en grå bil vid grinden. släckt' }];
+    e.forward(s.chats.matte[0], 'matte', 'polis');
+    await e.idle();
+    expect(s.endReached).toBeFalsy();
+    e.playerSend('polis', 'Cecilia skrev förlåt mitt i natten och raderade det.');
+    await e.idle();
+    expect(s.endReached).toBe(true);
+    expect(s.chats.polis.at(-1)?.text).toBe('Det räcker. Vem tror du?');
+  });
   it('samma tips igen inom en timme skickas inte, och upprepningar kostar inget anrop', async () => {
     let calls = 0;
     const llm: LlmProvider = {

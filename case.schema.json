@@ -585,6 +585,10 @@
         "lastContact": {
           "type": "string",
           "description": "Visas om spelaren skrev till någon som sedan dog. {name}, {time}, {text}."
+        },
+        "endOnEvidence": {
+          "type": "string",
+          "description": "Om satt: polisen skickar texten och avslutar fallet så snart spelaren har gett minEvidence bevis."
         }
       }
     },
@@ -606,6 +610,10 @@
           "additionalProperties": {
             "type": "string"
           }
+        },
+        "found": {
+          "type": "string",
+          "description": "När kroppen hittades (D HH:MM). Sätts av fallgeneratorn."
         }
       }
     }

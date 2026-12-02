@@ -11,7 +11,7 @@ import { cli } from './cli';
 const OUT = process.env.OUT ?? 'test-results';
 const CRITIC = process.env.CRITIC_MODEL ?? 'sonnet';
 const FEEDBACK = process.env.FEEDBACK_FILE ?? 'tests/sim/FEEDBACK.md';
-const c = JSON.parse(readFileSync('public/cases/lottoganget/case.json', 'utf8')) as CaseFile;
+const c = JSON.parse(readFileSync(process.env.CASE ?? 'public/cases/lottoganget/case.json', 'utf8')) as CaseFile;
 const names = Object.fromEntries(c.characters.map((x) => [x.id, x.name]));
 const stamp = (t: number) => `${shortWeekday(c.startDay, t)} ${clock(t)}`;
 

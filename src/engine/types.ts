@@ -164,6 +164,8 @@ export interface CaseFile {
     weak?: string;
     /** Visas om spelaren hann skriva till någon som sedan dog. {name}, {time} och {text} ersätts. */
     lastContact?: string;
+    /** Om satt: polisen skickar den här texten och avslutar fallet så snart spelaren har gett minEvidence bevis. */
+    endOnEvidence?: string;
   };
-  truth: { timeline: string[]; secrets: Record<CharId, string> };
+  truth: { timeline: string[]; secrets: Record<CharId, string>; found?: string };
 }
