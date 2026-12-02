@@ -1607,7 +1607,7 @@
         "pattern": "bråk|niotiden|röster som höjdes"
       }
     ],
-    "minEvidence": 2,
+    "minEvidence": 4,
     "lastContact": "Ditt sista sms till {name} gick iväg {time}, medan {name} ännu levde: \"{text}\"",
     "endOnEvidence": "Tack. Med det här har vi tillräckligt för att gå vidare. En sista fråga: vem tror du gjorde det?"
   },
