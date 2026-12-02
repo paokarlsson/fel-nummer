@@ -73,7 +73,7 @@ try {
   await page.getByRole('menuitem', { name: 'Peka ut…' }).click();
   await page.getByRole('button', { name: 'Åk till stugan först' }).click();
   await page.locator('.pick', { hasText: '070-145 72 60' }).click();
-  await page.getByRole('heading', { name: 'Du hade rätt.' }).waitFor();
+  await page.getByRole('heading', { name: /^Du hade rätt/ }).waitFor();
   await page.screenshot({ path: `${out}/ending.png`, fullPage: true });
   if (errors.length) throw new Error(errors.join('\n'));
   console.log('Röktest OK');

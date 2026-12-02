@@ -220,7 +220,7 @@
   "services": [
     { "id": "spel", "name": "Spelbolaget", "number": "71120", "autoReply": "Detta nummer kan inte ta emot svar. Logga in i appen för att se dina spel." },
     { "id": "kuriren", "name": "Västersjö-Kuriren", "number": "72450", "autoReply": "Svara STOPP för att avsluta dina nyhetsnotiser från Västersjö-Kuriren." },
-    { "id": "polis", "name": "Polisen", "number": "114 14", "replies": ["Tack. Det är till hjälp.", "Noterat. Vi kan återkomma.", "Tack för informationen. Har du något mer?", "Vi har tagit emot ditt meddelande."] }
+    {"id": "polis", "name": "Polisen", "number": "114 14", "replies": ["Tack. Det är till hjälp.", "Noterat. Vi kan återkomma.", "Tack för informationen. Har du något mer?", "Vi har tagit emot ditt meddelande."], "persona": "Polisen i Värmland. Du är utredaren Ingrid Lind: saklig, vänlig men kortfattad. Före måndag morgon finns inget ärende om Kenta Lund, och en vuxen man som inte svarar i telefon en dag är inget polisärende. Då ber du personen höra av sig igen om det blir allvarligare.", "knows": [{"at": "2 07:40", "text": "Kenneth 'Kenta' Lund, 50, har hittats död vid sin brygga på norra stranden i Västersjö. Ni utreder dödsfallet och utesluter inte brott."}, {"at": "2 12:00", "text": "Kenta var en av sex i ett spelsällskap som vann 2,1 miljoner i lördags. Raden är registrerad på hans gamla nummer 070-412 88 31, som nu har en ny ägare."}, {"at": "3 08:00", "text": "En jaktradio har hittats i gräset vid bryggan. Ni vet inte vems den är."}, {"at": "3 12:00", "text": "Ni har förhört vännerna i spelsällskapet. Alla säger att de var hemma söndag kväll."}, {"at": "4 19:30", "text": "Ni är nära ett gripande men behöver konkreta uppgifter: sms, tider och vad folk har sett eller hört."}, {"at": "4 20:20", "text": "Ni har bett 070-412 88 31 om hens bedömning av vem som gjorde det."}]}
   ],
   "events": [
     { "at": "0 19:52", "from": "rogge", "text": "Kenta har du kollat raden??" },
@@ -236,7 +236,7 @@
     { "at": "1 23:26", "from": "matte", "text": "stod en grå bil vid grinden. släckt", "nudge": "Du cyklar hem förbi Kentas stuga (du kommer från Jenny, men det säger du inte). Vid grinden står en grå, ganska stor bil, typ kombi, med släckta lyktor. Kenta sa att han skulle vara i stan. Det känns konstigt." },
     { "at": "1 23:27", "from": "matte", "text": "du är väl i stan?", "followUp": true },
     { "at": "1 23:52", "from": "cecilia", "text": "Kenta? Du svarar inte. Vi får ta det i morgon.", "nudge": "Det är mitt i natten efter det som hände vid bryggan. Du sitter hemma i panik. Du vill att det ska se ut som att du inte vet något." },
-    { "at": "1 23:53", "from": "cecilia", "text": "förlåt", "deleteAfter": 5 },
+    { "at": "1 23:53", "from": "cecilia", "text": "förlåt", "deleteAfter": 12 },
     { "at": "2 07:31", "from": "jenny", "text": "Kenta", "stress": { "all": 3 }, "nudge": "En kund i salongen har just sagt att en man hittats vid Kentas brygga. Du är livrädd att det är Kenta." },
     { "at": "2 07:32", "from": "jenny", "text": "snälla svara. dom säger att det är nån vid din brygga 😢", "followUp": true },
     { "at": "2 09:14", "from": "rogge", "text": "vem fan har den här telefonen?? Jenny säger att Kenta är död", "nudge": "Jenny har just ringt: Kenta är hittad död vid sin brygga. Du är chockad och arg och undrar vem som egentligen har hans gamla nummer." },
@@ -255,6 +255,11 @@
     { "at": "4 20:20", "from": "polis", "text": "Polisen i Värmland igen. Vi behöver din bedömning nu. Vem tror du gjorde det?", "end": true }
   ],
   "endings": {
+    "tipTo": "polis",
+    "minEvidence": 2,
+    "evidence": [{"id": "bil", "label": "Mattes sms om den grå bilen vid grinden", "from": "matte", "pattern": "grå"}, {"id": "forlat", "label": "Cecilias raderade 'förlåt' natten då Kenta dog", "pattern": "förlåt"}, {"id": "radera", "label": "Cecilias krav på att du skulle radera allt", "from": "cecilia", "pattern": "radera"}, {"id": "utbetalning", "label": "Cecilias sms om att ta utbetalningen med Kenta i enrum", "from": "cecilia", "pattern": "utbetalning"}, {"id": "goran", "label": "Görans vittnesmål om dieselbilen och kvinnan på bryggan", "from": "goran", "pattern": "diesel|kvinna"}],
+    "weak": "Polisen tror dig, men det du har gett dem räcker inte. {name} förhörs i två dagar och släpps i brist på bevis. Ärendet ligger kvar öppet.",
+    "lastContact": "Ditt sista sms till {name} gick iväg {time}, medan han ännu levde: \"{text}\"",
     "prompt": "Vem tror du gjorde det?",
     "choices": [
       {
@@ -263,6 +268,7 @@
         "availableFrom": "4 19:30",
         "text": "Det är mörkt vid sjön. Grinden står på glänt, och en bit upp på vägen står en grå kombi med släckta lyktor. Nere vid bryggan rör sig en ficklampa, som om någon letar efter något i vattnet. När du kommer närmare slocknar den.",
         "epilogueRight": "Polisen hittar Cecilia vid bryggan samma kväll. Hon letar efter Kentas telefon, som hon trodde hade flutit i land.",
+        "epilogueWeak": "Du ringer polisen från grinden. När de kommer är bryggan tom, och den grå bilen är borta. Ingen kan säga vem som var där.",
         "epilogueWrong": "Ficklampan vid bryggan försvinner i mörkret. Den grå bilen är borta när polisen kommer."
       }
     ],

@@ -385,3 +385,41 @@ describe('telefonbok', () => {
     expect(buildSystem(lotto, cecilia, 0)).toContain(kenta.number);
   });
 });
+
+describe('tips och bevis', () => {
+  it('ett tips före slutet går till polisen och avslutar inte spelet', async () => {
+    const { e, s } = engine();
+    e.tip('rogge');
+    await e.idle();
+    expect(s.ended).toBeUndefined();
+    expect(s.tips).toHaveLength(1);
+    expect(s.chats.polis.some((m) => m.from === 'player' && /Roger/.test(m.text ?? ''))).toBe(true);
+    expect(s.chats.polis.some((m) => m.from === 'polis')).toBe(true);
+  });
+  it('rätt person utan bevis räcker inte, med bevis räcker det', () => {
+    const a = engine();
+    expect(a.e.accuse('cecilia')).toMatchObject({ right: true, strong: false, evidence: [] });
+    const b = engine();
+    b.s.chats.matte = [{ id: 1, t: 0, from: 'matte', text: 'stod en grå bil vid grinden. släckt' }];
+    b.e.forward(b.s.chats.matte[0], 'matte', 'polis');
+    b.e.playerSend('polis', 'Cecilia skrev förlåt mitt i natten och raderade det.');
+    const r = b.e.accuse('cecilia');
+    expect(r.evidence).toEqual(['bil', 'forlat']);
+    expect(r.strong).toBe(true);
+  });
+  it('polisen svarar själv när den har en persona, och färdigt i demoläget', async () => {
+    const llm: LlmProvider = {
+      id: 'test',
+      complete: async (req) => ({ text: JSON.stringify({ text: req.meta?.charId === 'polis' ? 'Vi tittar på det.' : null }) }),
+      validateKey: async () => true,
+    };
+    const { e, s } = engine(lotto, { provider: llm });
+    e.playerSend('polis', 'hej');
+    await e.idle();
+    expect(s.chats.polis.at(-1)?.text).toBe('Vi tittar på det.');
+    const demo = engine();
+    demo.e.playerSend('polis', 'hej');
+    await demo.e.idle();
+    expect(lotto.services.find((x) => x.id === 'polis')!.replies).toContain(demo.s.chats.polis.at(-1)?.text);
+  });
+});

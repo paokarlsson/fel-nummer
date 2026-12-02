@@ -3,7 +3,7 @@ import type { CaseEvent, CaseFile, CaseCharacter, ChatId, CharId } from './types
 import type { GameState, LogEntry, Message, EndingResult } from './state';
 import { parseAt, nextWake, isAwake, dayIndex } from './time';
 import { between, type Rng } from './rng';
-import { buildPrompt, buildSystem, REPLY_SCHEMA, REPLY_SCHEMA_WITH_ACTIONS, type Situation } from './prompt';
+import { buildPrompt, buildServicePrompt, buildServiceSystem, buildSystem, REPLY_SCHEMA, REPLY_SCHEMA_WITH_ACTIONS, type Situation } from './prompt';
 import { cleanText, parseAgentReply, splitSms, violatedGuard, type AgentAction } from './guards';
 import { canAct, groupScores, isAlive, pickGroupTurns, pickInitiative, MAX_DEPTH } from './turns';
 import { LlmError, type LlmProvider } from '../llm/provider';
@@ -38,7 +38,7 @@ export interface EngineDeps {
   onIncoming?: (chat: ChatId, msg: Message) => void;
   onNotice?: (kind: EngineNotice, text?: string) => void;
   /** Det dolda lagret: agenterna får göra saker utanför sms:en (bara i testriggen än så länge). */
-  onActions?: (who: CharId, actions: AgentAction[]) => void;
+  onActions?: (who: CharId, actions: AgentAction[], situation: Situation) => void;
 }
 
 const digits = (s: string) => s.replace(/\D/g, '');
@@ -253,10 +253,40 @@ export class Engine {
     if (job.kind === 'event') return this.runEvent(job.ev);
     if (job.kind === 'service') {
       await this.d.sleep(2500 * this.f);
-      this.push(job.id, { from: job.id, text: job.text });
+      const text = (await this.serviceReply(job.id)) ?? job.text;
+      for (const part of splitSms(text)) this.push(job.id, { from: job.id, text: part });
       return;
     }
     await this.runTurn(job);
+  }
+
+  /** En tjänst med persona (t.ex. polisen) svarar själv. Null betyder: använd det färdiga svaret. */
+  private async serviceReply(id: string): Promise<string | null> {
+    const sv = this.c.services.find((x) => x.id === id);
+    if (!sv?.persona || this.d.provider.id === 'mock') return null;
+    const limit = this.d.callLimit?.() ?? 0;
+    if (limit > 0 && this.s.usage.calls >= limit) return null;
+    try {
+      const res = await this.d.provider.complete({
+        system: buildServiceSystem(this.c, sv),
+        prompt: buildServicePrompt(this.c, this.s, sv),
+        model: this.d.model(),
+        maxTokens: 600,
+        meta: { charId: sv.id, situation: 'service', t: this.s.t },
+      });
+      this.s.usage.calls++;
+      this.s.usage.inputTokens += res.usage?.input ?? 0;
+      this.s.usage.outputTokens += res.usage?.output ?? 0;
+      const m = /\{[\s\S]*\}/.exec(res.text);
+      const text = m ? (JSON.parse(m[0]) as { text?: unknown }).text : null;
+      if (typeof text === 'string' && text.trim()) {
+        this.log(sv.name, 'turn', text.replace(/\n/g, ' / '));
+        return cleanText(text);
+      }
+    } catch (e) {
+      this.log(sv.name, 'error', `svarade inte: ${String(e).slice(0, 120)}`);
+    }
+    return null;
   }
 
   // ---------- händelser ----------
@@ -411,7 +441,7 @@ export class Engine {
     }
 
     const reply = raw ? parseAgentReply(raw) : null;
-    if (reply?.handlingar.length) this.d.onActions?.(ch.id, reply.handlingar);
+    if (reply?.handlingar.length) this.d.onActions?.(ch.id, reply.handlingar, job.situation);
     if (!reply || !reply.text) {
       this.typing[typingChat] = undefined;
       this.changed();
@@ -606,8 +636,43 @@ export class Engine {
 
   // ---------- slut ----------
 
+  /** Tjänsten som tar emot tips (polisen). */
+  get tipTo(): ChatId {
+    return this.c.endings.tipTo ?? 'polis';
+  }
+
+  /** Före slutet: att peka ut någon blir ett tips till polisen, och spelet fortsätter. */
+  tip(id: CharId) {
+    const ch = this.char(id);
+    if (!ch || this.s.ended) return;
+    (this.s.tips ??= []).push({ t: this.s.t, accused: id });
+    this.log('du', 'info', `tipsade polisen om ${ch.name}`);
+    this.playerSend(this.tipTo, `Jag tror att det var ${ch.fullName} (${ch.number}).`);
+  }
+
+  /** Bevisen som spelaren har gett polisen: vidarebefordrade eller skrivna sms som matchar fallets bevis. */
+  evidenceGiven(): string[] {
+    const ev = this.c.endings.evidence ?? [];
+    const sent = (this.s.chats[this.tipTo] ?? []).filter((m) => m.from === 'player');
+    return ev
+      .filter((x) => {
+        const re = new RegExp(x.pattern, 'i');
+        const fromNo = x.from ? digits(this.numberOf(x.from)) : '';
+        const fromName = this.c.services.find((sv) => sv.id === x.from)?.name;
+        return sent.some((m) => {
+          const txt = `${m.text ?? ''} ${m.news?.head ?? ''} ${m.alt ?? ''}`;
+          if (!re.test(txt)) return false;
+          if (!x.from) return true;
+          return (!!fromNo && digits(m.fwdFrom ?? '') === fromNo) || (!!fromName && m.fwdFrom === fromName);
+        });
+      })
+      .map((x) => x.id);
+  }
+
   accuse(id: CharId, choice?: string): EndingResult {
-    const result: EndingResult = { accused: id, right: id === this.c.endings.culprit, choice };
+    const evidence = this.evidenceGiven();
+    const strong = evidence.length >= (this.c.endings.minEvidence ?? 0);
+    const result: EndingResult = { accused: id, right: id === this.c.endings.culprit, choice, evidence, strong };
     this.s.ended = result;
     this.queue = [];
     this.typing = {};

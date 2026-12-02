@@ -1,7 +1,10 @@
 // Speltest med riktiga agenter: personerna körs med fallets egna promptar via `claude -p`,
 // och spelaren är en egen Claude som bara ser det en spelare ser. Klockan är simulerad.
 // Kör: LLM_PLAY=detektiv npx vitest run --config vitest.sim.config.ts tests/sim/llm-play.sim.ts
-// Utdata: test-results/llm-<persona>.md
+// Utdata i OUT (standard test-results):
+//   llm-<persona>-<tag>.md      läsbar logg (sms, spelarens tankar, dolda scener)
+//   events-<persona>-<tag>.jsonl varje steg: alla AI-anrop med prompt och svar, sms, motorns beslut, riggens beslut
+//   results.jsonl               mätvärden per varv (läses av review.sim.ts)
 import { it } from 'vitest';
 import { mkdirSync, readFileSync, writeFileSync, appendFileSync } from 'node:fs';
 import type { CaseFile, ChatId } from '../../src/engine/types';
@@ -9,8 +12,9 @@ import { newGame, type Message } from '../../src/engine/state';
 import { Engine } from '../../src/engine/engine';
 import { clock, parseAt, shortWeekday, weekday } from '../../src/engine/time';
 import type { LlmProvider, LlmRequest, LlmResponse } from '../../src/llm/provider';
+import { createHash } from 'node:crypto';
 import { cli } from './cli';
-import { World } from './world';
+import { World, type RigConfig } from './world';
 
 const c = JSON.parse(readFileSync('public/cases/lottoganget/case.json', 'utf8')) as CaseFile;
 const PERSONA = process.env.LLM_PLAY ?? 'detektiv';
@@ -19,12 +23,28 @@ const PLAYER_MODEL = process.env.PLAYER_MODEL ?? 'sonnet';
 const OUT = process.env.OUT ?? 'test-results';
 /** RIG=1 slår på det dolda lagret (tests/sim/world.ts). */
 const RIG = process.env.RIG === '1';
-const SCENE_MODEL = process.env.SCENE_MODEL ?? 'haiku';
-/** EARLY=tip: att peka ut före slutet blir ett tips till polisen i stället för att avsluta spelet. */
-const EARLY_TIP = process.env.EARLY === 'tip';
-const TAG = process.env.TAG ?? (RIG ? 'rig' : 'bas');
+const CFG = JSON.parse(readFileSync(process.env.RIG_CONFIG ?? 'tests/sim/rig.config.json', 'utf8')) as RigConfig;
+const SCENE_MODEL = process.env.SCENE_MODEL ?? CFG.sceneModel;
+/** STOP="D HH:MM": avbryt vid den speltiden (för korta prov av riggen). */
+const STOP = process.env.STOP ? parseAt(process.env.STOP) : Infinity;
+const TAG = process.env.TAG ?? (RIG ? `rig${CFG.version}` : 'bas');
 mkdirSync(OUT, { recursive: true });
 const file = `${OUT}/llm-${PERSONA}-${TAG}.md`;
+const eventsFile = `${OUT}/events-${PERSONA}-${TAG}.jsonl`;
+writeFileSync(eventsFile, '');
+/** Strukturerad logg: en rad per steg. Systemprompter sparas en gång per innehåll (hash). */
+const systems = new Set<string>();
+function ev(type: string, data: Record<string, unknown> = {}) {
+  appendFileSync(eventsFile, JSON.stringify({ type, t: s?.t ?? 0, tid: s ? stamp(s.t) : '', wall: Date.now(), ...data }) + '\n');
+}
+function sysRef(system: string) {
+  const h = createHash('sha1').update(system).digest('hex').slice(0, 10);
+  if (!systems.has(h)) {
+    systems.add(h);
+    ev('systemprompt', { hash: h, text: system });
+  }
+  return h;
+}
 writeFileSync(file, `# Speltest: ${PERSONA} (${TAG})\n\nPersoner: ${AGENT_MODEL}, spelare: ${PLAYER_MODEL}${RIG ? `, dolda scener: ${SCENE_MODEL}` : ''}\n\n`);
 const out = (s: string) => appendFileSync(file, s + '\n');
 
@@ -42,8 +62,16 @@ class CliProvider implements LlmProvider {
   calls = 0;
   async complete(req: LlmRequest): Promise<LlmResponse> {
     this.calls++;
-    const r = await cli(AGENT_MODEL, req.system ?? '', req.prompt + '\n\nSvara ENDAST med ett JSON-objekt, utan kodblock.');
-    return { text: r.text, usage: { input: r.input, output: r.output } };
+    const t0 = Date.now();
+    const prompt = req.prompt + '\n\nSvara ENDAST med ett JSON-objekt, utan kodblock.';
+    try {
+      const r = await cli(AGENT_MODEL, req.system ?? '', prompt);
+      ev('llm.agent', { vem: req.meta?.charId, situation: req.meta?.situation, modell: AGENT_MODEL, system: sysRef(req.system ?? ''), prompt, svar: r.text, ms: Date.now() - t0, in: r.input, ut: r.output });
+      return { text: r.text, usage: { input: r.input, output: r.output } };
+    } catch (err) {
+      ev('llm.fel', { vem: req.meta?.charId, situation: req.meta?.situation, fel: String(err).slice(0, 300), ms: Date.now() - t0 });
+      throw err;
+    }
   }
   async validateKey() {
     return true;
@@ -63,19 +91,29 @@ const e = new Engine(c, s, {
   },
   tempo: () => 'lugnt',
   now: () => now,
-  onActions: RIG ? (who, acts) => world?.onActions(who, acts) : undefined,
+  onActions: RIG
+    ? (who, acts, situation) => {
+        ev('handlingar', { vem: who, situation, handlingar: acts });
+        world?.onActions(who, acts, situation);
+      }
+    : undefined,
 });
 const world: World | undefined = RIG
-  ? new World(c, s, e, { call: async (sys, p) => (await cli(SCENE_MODEL, sys, p)).text, out: (l) => out(l) })
+  ? new World(c, s, e, {
+      call: async (sys, p) => (await cli(SCENE_MODEL, sys, p)).text,
+      out: (l) => out(l),
+      ev: (type, data) => ev(`rigg.${type}`, data),
+      cfg: CFG,
+    })
   : undefined;
 let policeSeen = 0;
 const earlyTips: string[] = [];
 function policeTips() {
   if (!world) return;
-  for (const m of s.chats.polis ?? []) {
+  for (const m of s.chats[e.tipTo] ?? []) {
     if (m.id <= policeSeen || m.from !== 'player') continue;
     policeSeen = m.id;
-    world.onPolice(`${m.fwdFrom ? `[vidarebefordrat från ${m.fwdFrom}] ` : ''}${m.text ?? ''}`);
+    world.onPolice(m.text ?? '', m.fwdFrom);
   }
 }
 
@@ -109,7 +147,7 @@ const body = (m: Message) =>
     m.news ? `[länk: ${m.news.paper} – "${m.news.head}"${m.news.sub ? ' – ' + m.news.sub : ''}]` : '',
     m.image ? `[bild: ${m.alt ?? 'bild'}]` : '',
     m.text ?? '',
-    m.deleted ? '(raderades av avsändaren efter några sekunder, men du hann läsa det)' : '',
+    m.deleted ? '(raderades av avsändaren efter några sekunder; du hann läsa det, men det går inte att vidarebefordra)' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -126,8 +164,10 @@ function flushGame() {
     const where = chat in s.groups ? ` i ${s.groups[chat].name}` : m.from === 'player' ? ` → ${e.char(chat)?.name ?? chat}` : '';
     out(`- \`${stamp(m.t)}\` ${who}${where}: ${body(m).replace(/\n/g, ' / ')}`);
     lastMsgId = Math.max(lastMsgId, m.id);
+    ev('sms', { id: m.id, chatt: chat, från: m.from, text: m.text, fwdFrom: m.fwdFrom, nyhet: m.news?.head, bild: m.alt, raderat: m.deleted, smsTid: stamp(m.t) });
   }
   for (const l of s.log.slice(logged)) {
+    ev(`motor.${l.kind}`, { vem: l.who, text: l.text, logTid: stamp(l.t) });
     if (l.kind === 'abstain' || l.kind === 'guard' || l.kind === 'error' || (l.kind === 'info' && /förstår|chansen/.test(l.text)))
       out(`  - _${stamp(l.t)} ${l.who}: ${l.kind} – ${l.text}_`);
   }
@@ -156,7 +196,8 @@ Du kan:
 - skicka sms: {"typ":"sms","till":"<adress>","text":"..."} (adress = numret, eller grupp:<id>)
 - vidarebefordra ett mottaget sms: {"typ":"vidarebefordra","id":<sms-nummer>,"till":"<adress>"}
 - spara ett nummer som kontakt (bara nya eller ändrade namn): {"typ":"spara","nummer":"<nummer>","namn":"<namn>"}
-${EARLY_TIP ? '- peka ut någon: {"typ":"peka_ut","nummer":"<nummer>"}. Före slutet blir det ett tips till polisen, och spelet fortsätter. Ditt slutliga svar ger du när polisen ber om det.' : '- peka ut någon (avslutar spelet): {"typ":"peka_ut","nummer":"<nummer>","stugan":true|false}'}
+- peka ut någon: {"typ":"peka_ut","nummer":"<nummer>","stugan":true|false}. Före slutet blir det ett tips till polisen, och spelet fortsätter. Ditt slutliga svar ger du när polisen ber om det.
+Polisen behöver bevis för ett gripande: vidarebefordra sms som visar vad som hände, eller berätta vad du har sett.
 Skriv som en riktig människa i sms: kort, vardagligt, på svenska.
 Svara ENDAST med JSON: {"tankar":"vad du tror just nu, 1-3 meningar","handlingar":[...]}. En tom lista betyder att du väntar.`;
 
@@ -168,12 +209,15 @@ async function playerTurn(forced = false) {
     '',
     forced
       ? `Fallet är slut. Polisen vill veta vem du tror gjorde det. Du MÅSTE peka ut någon nu. Möjliga: ${c.endings.accusable.map((id) => e.numberOf(id) + (s.contacts[id] ? ` (${s.contacts[id].name})` : '')).join(', ')}. ${s.t >= parseAt(c.endings.choices[0]?.availableFrom ?? '9 00:00') ? 'Du kan välja att åka till stugan först (stugan: true).' : ''}`
-      : 'Det har kommit nya sms. Vad gör du? Gör högst 4 saker.',
+      : 'Det har kommit nya sms. Vad gör du? Gör högst 3 saker, som en människa som skriver i sin telefon.',
   ].join('\n');
   let raw = '';
+  const t0 = Date.now();
   try {
     raw = (await cli(PLAYER_MODEL, PLAYER_SYSTEM, prompt)).text;
+    ev('llm.spelare', { modell: PLAYER_MODEL, system: sysRef(PLAYER_SYSTEM), prompt, svar: raw, ms: Date.now() - t0, tvingad: forced });
   } catch (err) {
+    ev('llm.fel', { vem: 'spelare', fel: String(err).slice(0, 300) });
     out(`> _spelaren: fel ${String(err).slice(0, 200)}_`);
     return;
   }
@@ -186,7 +230,9 @@ async function playerTurn(forced = false) {
     return;
   }
   out(`\n> 💭 \`${stamp(s.t)}\` ${r.tankar ?? ''}\n`);
-  for (const h of r.handlingar ?? []) {
+  ev('spelare.tankar', { text: r.tankar });
+  for (const h of (r.handlingar ?? []).slice(0, 3)) {
+    ev('spelare.handling', h);
     const to = (a: unknown): ChatId | null => {
       const v = String(a ?? '');
       if (v.startsWith('grupp:')) return v.slice(6) in s.groups ? v.slice(6) : null;
@@ -199,7 +245,10 @@ async function playerTurn(forced = false) {
     } else if (h.typ === 'vidarebefordra') {
       const chat = to(h.till);
       const found = Object.entries(s.chats).flatMap(([cid, ms]) => ms.map((x) => [cid, x] as const)).find(([, x]) => x.id === Number(h.id));
-      if (chat && found) {
+      if (found?.[1].deleted) {
+        ev('spelare.nekad', { orsak: 'raderat sms går inte att vidarebefordra', id: h.id });
+        out(`  - ⛔ _försökte vidarebefordra ett raderat sms_`);
+      } else if (chat && found) {
         e.forward(found[1], found[0], chat);
         out(`  - ⇒ _vidarebefordrade #${h.id} till ${title(chat)}_`);
       }
@@ -211,16 +260,17 @@ async function playerTurn(forced = false) {
       }
     } else if (h.typ === 'peka_ut') {
       const id = e.chatForNumber(String(h.nummer));
-      if (id && c.endings.accusable.includes(id) && EARLY_TIP && !s.endReached && !forced) {
-        const tip = `Jag tror att ${e.char(id)?.fullName} (${e.numberOf(id)}) gjorde det.`;
-        e.playerSend('polis', tip);
+      if (id && c.endings.accusable.includes(id) && !s.endReached && !forced) {
+        e.tip(id);
         earlyTips.push(`${stamp(s.t)} ${id}`);
         out(`\n### Tidigt utpekande blev ett tips till polisen: ${e.char(id)?.name}\n`);
         continue;
       }
       if (id && c.endings.accusable.includes(id)) {
-        const res = e.accuse(id, h.stugan ? c.endings.choices[0]?.id : undefined);
-        out(`\n## Pekade ut ${e.char(id)?.fullName} ${h.stugan ? '(efter stugan)' : ''}: ${res.right ? 'RÄTT' : 'FEL'}\n`);
+        const stugan = h.stugan && s.t >= parseAt(c.endings.choices[0]?.availableFrom ?? '99 00:00');
+        const res = e.accuse(id, stugan ? c.endings.choices[0]?.id : undefined);
+        ev('utpekad', { ...res });
+        out(`\n## Pekade ut ${e.char(id)?.fullName} ${stugan ? '(efter stugan)' : ''}: ${res.right ? (res.strong ? 'RÄTT' : 'RÄTT MEN FÖR LITE BEVIS') : 'FEL'} (bevis: ${res.evidence?.join(', ') || 'inga'})\n`);
         return;
       }
     }
@@ -233,7 +283,7 @@ it(
     let seenForPlayer = 0;
     const started = Date.now();
     let quietTurns = 0;
-    for (let i = 0; i < 100000 && !s.ended; i++) {
+    for (let i = 0; i < 100000 && !s.ended && s.t < STOP; i++) {
       await e.idle();
       if (world?.pending) {
         await world.runDue();
@@ -245,8 +295,11 @@ it(
         .filter((m) => m.id > seenForPlayer && m.from !== 'player' && m.from !== 'system');
       if (incoming.length) {
         seenForPlayer = s.nextId - 1;
-        now += 20_000; // spelaren läser och skriver
+        const before = Object.values(s.chats).flat().filter((m) => m.from === 'player').length;
+        now += 20_000; // spelaren läser
         await playerTurn();
+        // ...och skriver: varje sms tar en stund att formulera.
+        now += 12_000 * (Object.values(s.chats).flat().filter((m) => m.from === 'player').length - before);
         policeTips();
         e.touch();
         quietTurns = 0;
@@ -259,19 +312,20 @@ it(
       e.tick();
     }
     flushGame();
-    if (!s.ended) await playerTurn(true);
+    if (!s.ended && s.t < STOP) await playerTurn(true);
     flushGame();
     const st = Object.entries(s.agents)
       .map(([id, a]) => `${id}: stress ${a.stress}, förstår ${a.revealed ? 'ja' : 'nej'}, turer ${Object.values(a.used).reduce((x, y) => x + y, 0)}`)
       .join('\n- ');
     const accusedAt = s.ended ? stamp(s.t) : '-';
     const clues = cluesReached();
+    const evidence = s.ended?.evidence ?? e.evidenceGiven();
     out(
-      `\n## Mätvärden\n- Tidiga tips: ${earlyTips.join(', ') || '-'}\n- Utpekad: ${s.ended?.accused ?? '-'} (${s.ended?.right ? 'rätt' : 'fel'}) ${accusedAt}\n- Ledtrådar i telefonen (${clues.length}/${Object.keys(CLUES).length}): ${clues.join(', ')}${world ? `\n- Dolda scener: ${world.stats.scenes}, stoppade av spärr: ${world.stats.guarded}, över budget: ${world.stats.dropped}, spår till spelaren: ${world.stats.traces}, anrop: ${world.stats.calls}` : ''}`,
+      `\n## Mätvärden\n- Tidiga tips: ${earlyTips.join(', ') || '-'}\n- Utpekad: ${s.ended?.accused ?? '-'} (${s.ended?.right ? (s.ended.strong ? 'rätt' : 'rätt men för lite bevis') : 'fel'}) ${accusedAt}\n- Bevis till polisen: ${evidence.join(', ') || '-'}\n- Ledtrådar i telefonen (${clues.length}/${Object.keys(CLUES).length}): ${clues.join(', ')}${world ? `\n- Dolda scener: ${world.stats.scenes}, stoppade av spärr: ${world.stats.guarded}, över budget: ${world.stats.dropped}, spår till spelaren: ${world.stats.traces}, anrop: ${world.stats.calls}` : ''}`,
     );
     appendFileSync(
       `${OUT}/results.jsonl`,
-      JSON.stringify({ persona: PERSONA, tag: TAG, earlyTips, accused: s.ended?.accused, right: s.ended?.right, at: accusedAt, t: s.t, minutes: Math.round(now / 60000), clues, agentCalls: provider.calls, world: world?.stats }) + '\n',
+      JSON.stringify({ persona: PERSONA, tag: TAG, config: RIG ? CFG : null, earlyTips, accused: s.ended?.accused, right: s.ended?.right, strong: s.ended?.strong, evidence, at: accusedAt, t: s.t, minutes: Math.round(now / 60000), clues, agentCalls: provider.calls, playerSms: Object.values(s.chats).flat().filter((m) => m.from === 'player').length, policeReplies: (s.chats[e.tipTo] ?? []).filter((m) => m.from === e.tipTo).length, world: world?.stats, wallMinutes: Math.round((Date.now() - started) / 60000) }) + '\n',
     );
     out(
       `\n## Sammanfattning\n- Speltid för en människa (simulerad): ${(now / 60000).toFixed(0)} min\n- Agentanrop: ${provider.calls}, tokens in/ut: ${s.usage.inputTokens}/${s.usage.outputTokens}\n- Körtid: ${((Date.now() - started) / 60000).toFixed(1)} min\n- ${st}\n- Spärrar som slog till: ${s.log.filter((l) => l.kind === 'guard').length}\n- Resultat: ${s.ended ? (s.ended.right ? 'rätt' : 'fel') + ' (' + s.ended.accused + ')' : 'ingen utpekad'}`,

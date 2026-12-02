@@ -73,7 +73,21 @@ export interface CaseService {
   name: string;
   number: string;
   autoReply?: string;
+  /** Färdiga svar (demoläget, och när det inte finns någon persona). */
   replies?: string[];
+  /** Med en persona svarar tjänsten själv med AI, utifrån det den vet (t.ex. polisen). */
+  persona?: string;
+  /** Det tjänsten vet, med tid (som knows för personer). */
+  knows?: KnowsEntry[];
+}
+
+/** Ett bevis som polisen kan få av spelaren: ett sms från en viss avsändare som matchar mönstret. */
+export interface Evidence {
+  id: string;
+  label: string;
+  /** Person eller tjänst som sms:et ursprungligen kom från. Saknas: vilket sms som helst. */
+  from?: string;
+  pattern: string;
 }
 
 export interface CreateGroup {
@@ -116,6 +130,8 @@ export interface EndingChoice {
   /** Extra text i slutet beroende på om spelaren pekade ut rätt. */
   epilogueRight?: string;
   epilogueWrong?: string;
+  /** Rätt person men för få bevis. */
+  epilogueWeak?: string;
 }
 
 export interface CaseFile {
@@ -139,6 +155,15 @@ export interface CaseFile {
     culprit: CharId;
     right: string;
     wrong: string;
+    /** Tjänsten som tar emot tips och utpekanden (t.ex. polisen). */
+    tipTo?: ServiceId;
+    /** Bevis polisen behöver. Pekar spelaren ut rätt men med för få bevis blir det "weak". */
+    evidence?: Evidence[];
+    minEvidence?: number;
+    /** Rätt person men för lite bevis. {name} ersätts. */
+    weak?: string;
+    /** Visas om spelaren hann skriva till någon som sedan dog. {name}, {time} och {text} ersätts. */
+    lastContact?: string;
   };
   truth: { timeline: string[]; secrets: Record<CharId, string> };
 }

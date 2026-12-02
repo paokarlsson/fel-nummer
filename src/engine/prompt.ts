@@ -1,5 +1,5 @@
 // Bygger agentprompten på nytt varje tur. Agenterna har inget minne utöver sms:en.
-import type { CaseFile, CaseCharacter, ChatId } from './types';
+import type { CaseFile, CaseCharacter, CaseService, ChatId } from './types';
 import type { GameState, Message } from './state';
 import { clock, parseAt, shortWeekday, weekday } from './time';
 
@@ -198,4 +198,45 @@ export function buildPrompt(
     parts.push(`Det här händer just nu: ${nudge ?? ''}\nSkriv privat till ${c.player.number} om det, utifrån det du vet om vem som har numret. Avstå bara om det verkligen inte passar.`);
   parts.push('', 'Svara med JSON.');
   return parts.join('\n');
+}
+
+/** Prompten för en tjänst med persona (t.ex. polisen) som svarar spelaren själv. */
+export function buildServiceSystem(c: CaseFile, sv: CaseService): string {
+  return [
+    `Du är ${sv.name} och svarar på sms från ${c.player.number}. ${sv.persona ?? ''}`,
+    ``,
+    `REGLER`,
+    `- Korta, sakliga sms på svenska. 1–2 sms, ett per rad.`,
+    `- Du vet bara det som står under DET DU VET och i era sms. Hitta inte på fynd, gripanden eller fakta.`,
+    `- Avslöja aldrig vem som har lämnat uppgifter, och lova ingenting.`,
+    `- Tips med nya uppgifter eller vidarebefordrade sms tar du på allvar. Upprepar avsändaren samma misstanke utan något nytt säger du det kort, och du blir mer skeptisk.`,
+    `- Svara inte på allt: flera sms i rad får ett gemensamt svar.`,
+    ``,
+    `SVARSFORMAT: endast JSON {"text": "dina sms, en rad per sms"}`,
+  ].join('\n');
+}
+
+export function buildServicePrompt(c: CaseFile, s: GameState, sv: CaseService): string {
+  const known = (sv.knows ?? []).filter((k) => parseAt(k.at) <= s.t).map((k) => `- ${k.text}`);
+  const notes = (s.serviceNotes?.[sv.id] ?? []).filter((n) => n.t <= s.t).slice(-20).map((n) => `- [${shortWeekday(c.startDay, n.t)} ${clock(n.t)}] ${n.text}`);
+  const tips = (s.tips ?? []).map((x) => `- [${shortWeekday(c.startDay, x.t)} ${clock(x.t)}] ${c.player.number} misstänker ${c.characters.find((ch) => ch.id === x.accused)?.fullName}`);
+  const msgs = (s.chats[sv.id] ?? [])
+    .filter((m) => m.from !== 'system')
+    .slice(-30)
+    .map((m) => {
+      const who = m.from === 'player' ? c.player.number : 'Du';
+      const fwd = m.fwdFrom ? `[vidarebefordrat från ${m.fwdFrom}] ` : '';
+      const extra = m.news ? `[länk: ${m.news.head}] ` : m.image ? `[bild: ${m.alt ?? ''}] ` : '';
+      return `[${shortWeekday(c.startDay, m.t)} ${clock(m.t)}] ${who}: ${fwd}${extra}${m.text ?? ''}`;
+    });
+  return [
+    `Det är ${weekday(c.startDay, s.t).toLowerCase()} kl. ${clock(s.t)}.`,
+    ``,
+    `DET DU VET\n${[...known, ...notes].join('\n') || '- (inget ärende)'}`,
+    tips.length ? `\nTIPS FRÅN ${c.player.number}\n${tips.join('\n')}` : '',
+    ``,
+    `ERA SMS\n${msgs.join('\n') || '(inga)'}`,
+    ``,
+    `Svara på de senaste sms:en från ${c.player.number}. Svara med JSON.`,
+  ].join('\n');
 }

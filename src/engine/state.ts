@@ -42,6 +42,10 @@ export interface EndingResult {
   accused: CharId;
   right: boolean;
   choice?: string;
+  /** Bevisen polisen hade fått av spelaren när hen pekade ut. */
+  evidence?: string[];
+  /** Tillräckligt med bevis för ett gripande. */
+  strong?: boolean;
 }
 
 export interface GameState {
@@ -61,6 +65,10 @@ export interface GameState {
   paused: boolean;
   endReached: boolean;
   ended?: EndingResult;
+  /** Tips till polisen före slutet. */
+  tips?: { t: number; accused: CharId }[];
+  /** Det tjänster (t.ex. polisen) har fått veta utanför spelarens sms. */
+  serviceNotes?: Record<string, { t: number; text: string }[]>;
   usage: { calls: number; inputTokens: number; outputTokens: number };
   startedAt: number;
 }
