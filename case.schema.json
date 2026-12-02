@@ -613,7 +613,11 @@
         },
         "found": {
           "type": "string",
-          "description": "När kroppen hittades (D HH:MM). Sätts av fallgeneratorn."
+          "description": "När kroppen hittades (D HH:MM). Polisen har inget ärende före det."
+        },
+        "clues": {
+          "description": "Ledtrådar som fallet bygger på, för speltest: räknas som nådda när de står i ett sms till spelaren. Saknas: endings.evidence.",
+          "$ref": "#/properties/endings/properties/evidence"
         }
       }
     }

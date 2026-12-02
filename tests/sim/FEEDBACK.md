@@ -1,7 +1,7 @@
 # Feedback från speltesten
 
 Varje omgång speltest (`tests/sim/llm-play.sim.ts`) granskas av `tests/sim/review.sim.ts`, och sammanfattningen läggs till här.
-Läs den senaste omgången innan du ändrar riggen (`tests/sim/world.ts`, `tests/sim/rig.config.json`), motorn eller fallet.
+Läs den senaste omgången innan du ändrar riggen (`tests/sim/world.ts`, `tests/sim/live.ts`, `tests/sim/rig.config.json`), motorn eller fallet.
 Fullständiga loggar (alla AI-anrop med prompt och svar) ligger i omgångens mapp och checkas inte in.
 
 ## Omgång 2026-12-02 (rig4)

@@ -167,5 +167,12 @@ export interface CaseFile {
     /** Om satt: polisen skickar den här texten och avslutar fallet så snart spelaren har gett minEvidence bevis. */
     endOnEvidence?: string;
   };
-  truth: { timeline: string[]; secrets: Record<CharId, string>; found?: string };
+  truth: {
+    timeline: string[];
+    secrets: Record<CharId, string>;
+    /** När kroppen hittades (D HH:MM). Polisen har inget ärende före det. */
+    found?: string;
+    /** Ledtrådar som fallet bygger på, för speltest: räknas som nådda när de står i ett sms till spelaren. Saknas: endings.evidence. */
+    clues?: Evidence[];
+  };
 }

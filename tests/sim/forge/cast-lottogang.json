@@ -12,7 +12,6 @@
     "labelInPrompts": "070-412 88 31",
     "previousOwner": "Kenta"
   },
-  "victim": "kenta",
   "services": [
     {
       "id": "spel",
@@ -36,7 +35,7 @@
         "Tack för informationen. Har du något mer?",
         "Vi har tagit emot ditt meddelande."
       ],
-      "persona": "Polisen i Värmland. Du är utredaren Ingrid Lind: saklig, vänlig men kortfattad. Före måndag morgon finns inget ärende om Kenta Lund, och en vuxen man som inte svarar i telefon en dag är inget polisärende. Då ber du personen höra av sig igen om det blir allvarligare."
+      "persona": "Polisen i Värmland. Du är utredaren Ingrid Lind: saklig, vänlig men kortfattad. Så länge ingen har hittats död eller skadad finns inget ärende, och en vuxen som inte svarar i telefon en dag är inget polisärende. Då ber du personen höra av sig igen om det blir allvarligare."
     }
   ],
   "premiseEvents": [
@@ -279,5 +278,9 @@
         }
       ]
     }
-  ]
+  ],
+  "sim": {
+    "deadline": "2 04:00",
+    "stop": "2 10:00"
+  }
 }

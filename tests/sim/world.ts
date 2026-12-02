@@ -1,378 +1,343 @@
-// Realismriggen: ett dolt lager under sms:en. Personerna ringer och träffar varandra,
-// polisen håller förhör, och det de får höra blir ny kunskap med källa. Allt som
-// spelaren ska kunna använda måste ändå nå telefonen: via personernas egna sms.
-import type { CaseFile, CaseCharacter, CharId } from '../../src/engine/types';
-import type { GameState } from '../../src/engine/state';
-import type { Engine } from '../../src/engine/engine';
-import type { AgentAction } from '../../src/engine/guards';
-import { violatedGuard } from '../../src/engine/guards';
+// Världsmotorn: personer möts, ringer, sms:ar och minns, i det dolda. Samma motor används när ett fall
+// simuleras fram (forge.ts: en spelledare väljer scenerna) och medan ett fall spelas (live.ts: personernas
+// egna handlingar och polisen ger scenerna). Ingen utgång är skriven i förväg: en scenmodell spelar varje
+// person från hens eget kort och minne, vittnen avgörs av var folk är, och slumpen avgör om våld blir dödligt.
+import type { CaseCharacter, CaseFile, CaseService } from '../../src/engine/types';
 import { asOf } from '../../src/engine/prompt';
-import { clock, dayIndex, isAwake, nextWake, parseAt, shortWeekday } from '../../src/engine/time';
-import { isAlive } from '../../src/engine/turns';
-import type { Situation } from '../../src/engine/prompt';
+import { clock, isAwake, nextWake, parseAt, shortWeekday } from '../../src/engine/time';
+import { clamp, list, type Ask, type Log } from './llm';
 
-/** Inställningar (tests/sim/rig.config.json). */
-export interface RigConfig {
-  version: number;
-  /** Dolda scener per person och dag som spelaren har orsakat (svar på spelarens sms, eller om främlingen). */
-  perPersonPlayer: number;
-  /** Övriga dolda scener per person och dag. */
-  perPersonOther: number;
-  /** Dolda scener totalt per dag. */
-  perDay: number;
-  /** Minsta tid mellan två spår till spelaren från samma person. */
-  traceGapMinutes: number;
-  /** Spår till spelaren totalt per dag. */
-  tracesPerDay: number;
-  interviewsFrom: string;
-  bodyFound: string;
-  sceneModel: string;
+export type Char = Partial<CaseCharacter> & Pick<CaseCharacter, 'id' | 'name' | 'fullName' | 'number' | 'bio' | 'style' | 'secret' | 'story' | 'goals'>;
+
+/** Det världen behöver: en rollista (när ett fall simuleras fram) eller ett färdigt fall (när det spelas). */
+export interface Setting {
+  startDay: string;
+  start: string;
+  world: string;
+  player: CaseFile['player'];
+  characters: Char[];
+  services: CaseService[];
+  truth?: { found?: string };
 }
 
-/** Strukturerad händelselogg: varje beslut riggen tar. */
-export type WorldEvent = (type: string, data: Record<string, unknown>) => void;
+export interface Fact {
+  t: number;
+  text: string;
+  /** Varifrån personen vet det: själv, en scen ("samtal med Rogge"), sms, iakttagelse. */
+  source: string;
+}
 
+export interface Entry {
+  n: number;
+  t: number;
+  end?: number;
+  kind: 'plan' | 'scen' | 'sms' | 'sms_till_gamla' | 'missat' | 'iakttagelse' | 'våld' | 'död' | 'fynd' | 'misslyckad';
+  who: string[];
+  place?: string;
+  text: string;
+  data?: Record<string, unknown>;
+}
+
+/** En scen: möte, samtal, sms, ensam, fynd, förhör eller polisen. Deltagare är person-id eller "polis". */
 export interface Scene {
   at: number;
-  kind: 'ringa' | 'träffa' | 'polisen' | 'förhör';
-  a: CharId;
-  /** Den andra personen, eller saknas för polisen. */
-  b?: CharId;
-  syfte: string;
+  typ: string;
+  who: string[];
+  plats?: string;
+  upplägg: string;
 }
 
-export interface WorldOptions {
-  call: (system: string, prompt: string) => Promise<string>;
-  out: (line: string) => void;
-  ev: WorldEvent;
-  cfg: RigConfig;
-  rng?: () => number;
+export interface Reply {
+  varaktighet_minuter?: number;
+  förlopp?: string;
+  repliker?: unknown;
+  sms?: { från: string; till: string; text: string }[];
+  minnen?: Record<string, unknown>;
+  platser_efter?: Record<string, string>;
+  stress?: Record<string, number>;
+  observerbart?: unknown;
+  spår?: unknown;
+  våld?: { från: string; mot: string; vad: string; risk: number }[];
 }
 
-/** Handlingar som rör främlingen räknas som orsakade av spelaren. */
-const ABOUT_PLAYER = /främling|gamla numret|numret|nummer|sms|tips|skriver till/i;
+export const FICTION = 'Det här är en fiktiv värld för ett deckarspel. Personerna är påhittade. Du skriver trovärdig, vardaglig fiktion på svenska.';
+/** Speltid som "D HH:MM" (fallens format). */
+export const at = (t: number) => `${Math.floor(t / 1440)} ${clock(t)}`;
 
-const SCENE_SYSTEM = `Du skriver vad som händer i ett samtal mellan personer i en svensk småby, i ett deckarspel.
-Regler:
-- Var och en agerar utifrån sin egen kunskap, sina hemligheter och sina mål. De ljuger när det tjänar dem, och kan försäga sig när de är stressade.
-- Ingen erkänner ett brott. Ingen hittar på nya fysiska bevis, händelser eller fakta som inte följer av det personerna vet.
-- Ingen vet något som inte står i deras egen del. Det andra säger kan vara sant eller lögn.
-- Personen med det gamla numret (spelaren) är inte med i samtalet. Det de vet om hen kommer från deras sms.
-- Hänvisa bara till rykten, händelser och klockslag som står i personernas del. Det som ligger senare än "Tid" har inte hänt.
-Svara ENDAST med JSON:
-{"dialog":"4–8 korta repliker, en per rad: Namn: text",
- "a_fick_veta":["vad A nu tror eller har fått höra, kort, med vem som sa det"],
- "b_fick_veta":["samma för B"],
- "a_stress":0,"b_stress":0,
- "a_till_numret":"bara om samtalet gav A något nytt och viktigt att säga eller fråga personen med det gamla numret: vad och varför. Oftast null.",
- "b_till_numret":"samma för B. Oftast null."}
-Stress är ett heltal från -1 till 2. Oftast 0.`;
+const VIOLENCE = `Blir det fysiskt (knuff, slag, brottning, någon faller) anger du det under "våld", med en realistisk risk (0–1) för att det slutar med livshotande skada med tanke på platsen och läget (vatten, höjd, mörker, kyla, sten, alkohol, ålder). Du avgör inte om någon dör: det avgörs av slumpen efteråt, som i verkligheten. Skriv förloppet fram till och med det fysiska ögonblicket. Annars är "våld" [].`;
 
 export class World {
-  scenes: Scene[] = [];
-  private started: Record<string, number> = {};
-  /** Par som redan har pratat i dag. */
-  private pairs = new Set<string>();
-  /** Senaste spåret till spelaren per person. */
-  private lastTrace: Record<string, number> = {};
-  private perDayCount: Record<number, number> = {};
-  private interviewed: Record<string, boolean> = {};
-  stats = { scenes: 0, playerCaused: 0, dropped: 0, guarded: 0, traces: 0, tracesDropped: 0, calls: 0, interviews: 0, repeatTips: 0, missedCalls: 0, rescheduled: 0 };
-  private tracesToday: Record<number, number> = {};
-  private tippedAbout: Record<string, number> = {};
-  private rng: () => number;
+  t: number;
+  log: Entry[] = [];
+  /** Vad var och en vet och minns. Polisen ("polis") har också ett minne. */
+  mem: Record<string, Fact[]> = {};
+  where: Record<string, string> = {};
+  stress: Record<string, number> = {};
+  death?: { t: number; victim: string; how: string; responsible: string | null; place: string };
+  found?: { t: number; by: string; place: string };
+  /** Scener som väntar på sin tid (medan ett fall spelas). */
+  queue: Scene[] = [];
+  stats = { scenes: 0, failed: 0, witness: 0, toNumber: 0, missed: 0, violence: 0, moved: 0 };
+  /** Den vars gamla nummer spelaren har. */
+  owner: string;
+  /** Extra regler för scenerna. */
+  protected rules = '';
+  protected rng: () => number;
 
   constructor(
-    private c: CaseFile,
-    private s: GameState,
-    private e: Engine,
-    private o: WorldOptions,
+    public c: Setting,
+    protected o: { ask: Ask; log: Log; rng?: () => number },
   ) {
+    this.t = parseAt(c.start);
     this.rng = o.rng ?? Math.random;
-    // Polisen förhör alla som lever under måndagen (Kuriren skriver om förhören på tisdagen).
-    const from = parseAt(o.cfg.interviewsFrom);
-    const order = c.endings.accusable.filter((id) => c.characters.some((x) => x.id === id));
-    order.forEach((id, i) =>
-      this.scenes.push({ at: from + i * 75, kind: 'förhör', a: id, syfte: `rutinförhör om ${this.victim}s död: var var du natten då han dog, vad vet du om vinsten och om ${this.victim}` }),
-    );
+    this.owner = c.characters.find((x) => c.characters.some((y) => y.phoneBook?.[x.id] === c.player.number))?.id ?? c.characters[0].id;
+    const facts = (k: CaseCharacter['knows'] | undefined) => (k ?? []).map((x) => ({ t: parseAt(x.at), text: x.text, source: 'själv' }));
+    for (const x of c.characters) {
+      this.mem[x.id] = facts(x.knows);
+      this.where[x.id] = 'hemma';
+      this.stress[x.id] = x.stress ?? 2;
+      if (x.aliveUntil) this.death = { t: parseAt(x.aliveUntil), victim: x.id, how: '', responsible: null, place: '' };
+    }
+    this.mem.polis = facts(c.services.find((x) => x.id === 'polis')?.knows);
+    if (c.truth?.found) this.found = { t: parseAt(c.truth.found), by: '', place: '' };
   }
 
-  /** Offret: den som har ett slut på sitt liv i fallet. */
-  get victim() {
-    return this.c.characters.find((x) => x.aliveUntil)?.name ?? this.c.player.previousOwner;
-  }
-
-  private ch(id: string) {
+  ch(id: string) {
     return this.c.characters.find((x) => x.id === id);
   }
-
-  /** Hittar en person från namn, smeknamn, id eller nummer. */
-  resolve(name: string | undefined): CharId | undefined {
-    if (!name) return undefined;
-    const n = name.toLowerCase().trim();
-    const d = n.replace(/\D/g, '');
-    return this.c.characters.find(
-      (x) => x.id === n || x.name.toLowerCase() === n || x.aliases.some((a) => a.toLowerCase() === n) || (d.length > 5 && x.number.replace(/\D/g, '') === d) || n.includes(x.name.toLowerCase()),
-    )?.id;
+  name(id: string) {
+    return id === 'polis' ? 'polisen' : (this.ch(id)?.name ?? id);
   }
-
-  private label(t: number) {
+  stamp(t = this.t) {
     return `${shortWeekday(this.c.startDay, t)} ${clock(t)}`;
   }
+  alive(id: string, t = this.t) {
+    return this.death?.victim !== id || t < this.death.t;
+  }
+  /** Har personen bara ägarens gamla nummer (som nu är spelarens)? */
+  onlyOld(id: string) {
+    return this.ch(id)?.phoneBook?.[this.owner] === this.c.player.number;
+  }
 
-  /** Agenternas egna handlingar blir dolda scener, inom budget. Det spelaren har orsakat går före. */
-  onActions(who: CharId, actions: AgentAction[], situation: Situation) {
-    const day = dayIndex(this.s.t);
-    const cfg = this.o.cfg;
-    for (const act of actions.slice(0, 2)) {
-      const me = this.ch(who)!;
-      const kind = act.typ === 'polisen' ? 'polisen' : act.typ === 'träffa' ? 'träffa' : 'ringa';
-      const b = kind === 'polisen' ? undefined : this.resolve(act.till);
-      const playerCaused = situation === 'reply' || situation === 'event' || ABOUT_PLAYER.test(act.syfte);
-      const base = { who, kind, till: b ?? act.till, syfte: act.syfte, situation, playerCaused, t: this.s.t };
-      if (kind !== 'polisen' && (!b || b === who)) {
-        this.o.ev('handling.okänd', base);
-        continue;
-      }
-      // Den som bara har det gamla numret ringer i själva verket spelaren.
-      if (b && me.phoneBook?.[b] === this.c.player.number) {
-        if (kind === 'ringa') {
-          this.e.systemNote(who, `Missat samtal ${this.label(this.s.t)}`);
-          this.stats.missedCalls++;
-          this.o.ev('missat_samtal', base);
-          this.o.out(`  - 📞 _${me.name} ringde det gamla numret (missat samtal hos spelaren)_`);
-        }
-        continue;
-      }
-      const pair = b ? `${[who, b].sort().join('+')}:${day}` : `${who}+polisen:${day}`;
-      if (this.pairs.has(pair)) {
-        this.o.ev('handling.samma_par', base);
-        continue;
-      }
-      const key = `${who}:${day}:${playerCaused ? 'p' : 'o'}`;
-      const cap = playerCaused ? cfg.perPersonPlayer : cfg.perPersonOther;
-      if ((this.started[key] ?? 0) >= cap || (this.perDayCount[day] ?? 0) >= cfg.perDay) {
-        this.stats.dropped++;
-        this.o.ev('handling.över_budget', { ...base, person: this.started[key] ?? 0, dag: this.perDayCount[day] ?? 0 });
-        continue;
-      }
-      this.pairs.add(pair);
-      const delay = kind === 'träffa' ? 45 + this.rng() * 90 : 5 + this.rng() * 30;
-      this.scenes.push({ at: this.s.t + Math.round(delay), kind, a: who, b, syfte: act.syfte });
-      this.started[key] = (this.started[key] ?? 0) + 1;
-      this.perDayCount[day] = (this.perDayCount[day] ?? 0) + 1;
-      if (playerCaused) this.stats.playerCaused++;
-      this.o.ev('scen.planerad', { ...base, at: this.s.t + Math.round(delay) });
-      this.o.out(`  - 🔒 _${me.name} tänker ${kind} ${b ? this.ch(b)?.name : ''}${playerCaused ? ' (orsakat av spelaren)' : ''}: ${act.syfte}_`);
+  /** Hittar en person från id, namn, smeknamn eller nummer. "polis" och "numret" (spelarens nummer) är också giltiga. */
+  id(raw: unknown): string | undefined {
+    const n = String(raw ?? '').toLowerCase().trim();
+    const d = n.replace(/\D/g, '');
+    const num = (x: string) => d.length > 5 && x.replace(/\D/g, '') === d;
+    if (!n) return undefined;
+    if (n.startsWith('polis')) return 'polis';
+    if (n.includes('numret') || num(this.c.player.number)) return 'numret';
+    const cs = this.c.characters;
+    return (cs.find((x) => [x.id, x.name, x.fullName, ...(x.aliases ?? [])].some((a) => a.toLowerCase() === n) || num(x.number)) ?? cs.find((x) => n.includes(x.name.toLowerCase())))?.id;
+  }
+
+  add(e: Omit<Entry, 'n'>): Entry {
+    const x = { n: this.log.length + 1, ...e };
+    this.log.push(x);
+    this.o.log('värld', { ...x });
+    return x;
+  }
+
+  remember(id: string, text: string, source: string, t = this.t) {
+    if (this.mem[id] && text) this.mem[id].push({ t, text, source });
+  }
+
+  /** En persons kort: det scenmodellen får veta om hen. Bara det personen själv vet står här. */
+  card(id: string, n = 40): string {
+    const m =
+      this.mem[id]
+        .filter((f) => f.t <= this.t)
+        .slice(-n)
+        .map((f) => `  - [${this.stamp(f.t)}${f.source === 'själv' ? '' : ', ' + f.source}] ${f.text}`)
+        .join('\n') || '  - inget särskilt';
+    if (id === 'polis') {
+      const sv = this.c.services.find((x) => x.id === 'polis');
+      const open = this.found && this.t >= this.found.t;
+      return `${sv?.name ?? 'Polisen'} (polis). ${sv?.persona ?? ''}\n${
+        open
+          ? `Läge: utreder ${this.death ? this.name(this.death.victim) + 's död' : 'ett dödsfall'} och förhör dem som kan veta något. Avslöjar aldrig vem som har tipsat, men kan säga att de har fått uppgifter.\nVet:\n${m}`
+          : 'Läge: det finns inget ärende. En vuxen som inte svarar i telefon en dag är inget polisärende: polisen antecknar uppgifterna och ber personen höra av sig igen om det blir allvarligare.'
+      }`;
     }
-  }
-
-  /** Det polisen vet utöver fallets egna rader (läses också av motorns polis). */
-  private noteForPolice(text: string) {
-    ((this.s.serviceNotes ??= {}).polis ??= []).push({ t: this.s.t, text });
-  }
-
-  /**
-   * Spelaren har skrivit till polisen. De som nämns förhörs, men bara om tipset innehåller något nytt:
-   * ett vidarebefordrat sms, eller första gången spelaren pekar på personen.
-   */
-  onPolice(text: string, fwdFrom?: string) {
-    this.noteForPolice(`Från ${this.c.player.number}: ${fwdFrom ? `[vidarebefordrat från ${fwdFrom}] ` : ''}${text}`);
-    if (this.s.t < parseAt(this.o.cfg.bodyFound)) return;
-    for (const x of this.c.characters) {
-      if (!isAlive(x, this.s.t)) continue;
-      const named = [x.name, ...x.aliases, x.fullName].some((a) => text.toLowerCase().includes(a.toLowerCase())) || text.includes(x.number) || (!!fwdFrom && fwdFrom.replace(/\D/g, '') === x.number.replace(/\D/g, ''));
-      if (!named) continue;
-      const key = `${x.id}:${dayIndex(this.s.t)}`;
-      const repeat = !fwdFrom && (this.tippedAbout[x.id] ?? 0) > 0;
-      this.tippedAbout[x.id] = (this.tippedAbout[x.id] ?? 0) + 1;
-      if (repeat) {
-        this.stats.repeatTips++;
-        this.o.ev('tips.upprepat', { om: x.id, gånger: this.tippedAbout[x.id], text });
-        continue;
-      }
-      if (this.interviewed[key]) continue;
-      this.interviewed[key] = true;
-      const at = this.s.t + 120 + Math.round(this.rng() * 360);
-      this.scenes.push({ at, kind: 'förhör', a: x.id, syfte: `polisen har fått uppgifter: "${text.slice(0, 200)}"` });
-      this.o.ev('förhör.planerat', { om: x.id, at, text, fwdFrom });
-      this.o.out(`  - 🔒 _polisen kallar ${x.name} till förhör efter tipset_`);
-    }
-  }
-
-  get pending() {
-    return this.scenes.filter((x) => x.at <= this.s.t).length > 0;
-  }
-
-  /** Kör alla scener vars tid har passerats. */
-  async runDue() {
-    const due = this.scenes.filter((x) => x.at <= this.s.t).sort((x, y) => x.at - y.at);
-    this.scenes = this.scenes.filter((x) => x.at > this.s.t);
-    for (const sc of due) {
-      try {
-        await this.run(sc);
-      } catch (err) {
-        this.o.out(`  - 🔒 _scenen gick inte att tolka: ${String(err).slice(0, 120)}_`);
-      }
-    }
-  }
-
-  private view(ch: CaseCharacter, t: number): string {
-    const p = asOf(ch, t);
-    const a = this.s.agents[ch.id];
-    const knows = ch.knows.filter((k) => parseAt(k.at) <= t).map((k) => `  - ${k.text}`);
-    const heard = (a.heard ?? []).slice(-10).map((h) => `  - [${this.label(h.t)}, ${h.from}] ${h.text}`);
-    const sms = (this.s.chats[ch.id] ?? [])
-      .filter((m) => m.from !== 'system')
-      .slice(-10)
-      .map((m) => `  - ${m.from === 'player' ? 'Det gamla numret' : 'Du'}: ${m.fwdFrom ? `[vidarebefordrat från ${m.fwdFrom}] ` : ''}${m.text ?? m.news?.head ?? '[bild]'}`);
+    const x = asOf(this.ch(id) as CaseCharacter, this.t);
     return [
-      `${ch.fullName} ("${ch.name}"). ${ch.bio}`,
-      `Skriver/pratar: ${ch.style}`,
-      `Hemlighet: ${p.secret}`,
-      p.cover ? `Säger utåt: ${p.cover}` : '',
-      `Historia: ${p.story}`,
-      `Mål: ${p.goals}`,
-      p.promptExtra ? `Viktigt: ${p.promptExtra}` : '',
-      `Stress: ${a.stress} av 10. ${a.revealed ? 'Vet att det gamla numret tillhör en främling.' : 'Tror kanske att det gamla numret fortfarande är Kentas.'}`,
-      `Vet:\n${knows.join('\n') || '  - (inget särskilt)'}`,
-      heard.length ? `Har hört av andra:\n${heard.join('\n')}` : '',
-      sms.length ? `Senaste sms med det gamla numret:\n${sms.join('\n')}` : '',
+      `${x.fullName} (${x.id}), kallas ${x.name}. ${x.bio}`,
+      `Talar och skriver: ${x.style}`,
+      `Hemlighet: ${x.secret}`,
+      x.cover && `Säger utåt: ${x.cover}`,
+      `Läge: ${x.story}`,
+      `Vill: ${x.goals}`,
+      x.promptExtra && `Viktigt: ${x.promptExtra}`,
+      `Är nu: ${this.where[id]}. Stress: ${this.stress[id]} av 10.`,
+      `Vet och minns:\n${m}`,
     ]
       .filter(Boolean)
       .join('\n');
   }
 
-  private async run(sc: Scene) {
-    const A = this.ch(sc.a)!;
-    const B = sc.b ? this.ch(sc.b) : undefined;
-    const t = this.s.t;
-    if (!isAlive(A, t) || (B && !isAlive(B, t))) return;
-    // Sover någon blir det av när båda är vakna.
-    const asleep = [A, B].filter((x): x is CaseCharacter => !!x && !isAwake(x.schedule, t));
-    if (asleep.length) {
-      sc.at = Math.max(...asleep.map((x) => nextWake(x.schedule, t))) + 20;
-      this.scenes.push(sc);
-      this.stats.rescheduled++;
-      this.o.ev('scen.flyttad', { ...sc, orsak: 'sover' });
-      return;
-    }
-    // Polisen vet bara det som har hänt: före fyndet vid bryggan finns inget dödsfall att utreda.
-    const found = t >= parseAt(this.o.cfg.bodyFound);
-    const sv = this.c.services.find((x) => x.id === 'polis');
-    const pk = [...(sv?.knows ?? []).filter((k) => parseAt(k.at) <= t).map((k) => k.text), ...(this.s.serviceNotes?.polis ?? []).slice(-15).map((n) => n.text)];
-    const police = found
-      ? `Polisen i Värmland (utredare). Utreder ${this.victim}s död. Avslöjar aldrig vem som har tipsat, men kan säga att de har fått uppgifter. Vet:\n${pk.map((p) => '  - ' + p).join('\n') || '  - inga tips ännu'}`
-      : `Polisen i Värmland, vakthavande. Det finns inget ärende om ${this.victim}. En vuxen man som inte svarar i telefon en dag är inget polisärende; polisen antecknar uppgifterna och ber personen höra av sig igen om det blir allvarligare. Polisen vet inget om något brott.`;
-    const what =
-      sc.kind === 'förhör'
-        ? `Polisen förhör ${A.name} (A). B är polisen. Anledning: ${sc.syfte}`
-        : sc.kind === 'polisen'
-          ? `${A.name} (A) ringer polisen (B). Syfte: ${sc.syfte}`
-          : `${A.name} (A) ${sc.kind === 'ringa' ? 'ringer' : 'träffar'} ${B!.name} (B). Syfte: ${sc.syfte}`;
-    const prompt = [
-      `Tid: ${this.label(t)}.`,
-      what,
-      '',
-      `A:\n${this.view(A, t)}`,
-      '',
-      `B:\n${B ? this.view(B, t) : police}`,
-    ].join('\n');
-    let raw = '';
-    try {
-      this.stats.calls++;
-      raw = await this.o.call(SCENE_SYSTEM, prompt);
-      this.o.ev('scen.anrop', { kind: sc.kind, a: sc.a, b: sc.b, prompt, raw });
-    } catch (err) {
-      this.o.ev('scen.fel', { kind: sc.kind, a: sc.a, b: sc.b, fel: String(err) });
-      this.o.out(`  - 🔒 _scenen misslyckades: ${String(err).slice(0, 120)}_`);
-      return;
-    }
-    let r: {
-      dialog?: string;
-      a_fick_veta?: string[];
-      b_fick_veta?: string[];
-      a_stress?: number;
-      b_stress?: number;
-      a_till_numret?: string | null;
-      b_till_numret?: string | null;
-    };
-    try {
-      r = JSON.parse(/\{[\s\S]*\}/.exec(raw)?.[0] ?? '{}');
-    } catch {
-      this.o.ev('scen.ogiltig', { kind: sc.kind, a: sc.a, b: sc.b, raw });
-      return;
-    }
-    // Modellen svarar ibland med listor där det ska vara text, och tvärtom.
-    const text = (v: unknown) => (Array.isArray(v) ? v.map(String).join('\n') : v == null ? '' : String(v));
-    const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : v ? [String(v)] : []);
-    const opt = (v: unknown) => (v == null || v === 'null' || v === '' ? null : text(v));
-    r = {
-      dialog: text(r.dialog),
-      a_fick_veta: list(r.a_fick_veta),
-      b_fick_veta: list(r.b_fick_veta),
-      a_stress: Number(r.a_stress) || 0,
-      b_stress: Number(r.b_stress) || 0,
-      a_till_numret: opt(r.a_till_numret),
-      b_till_numret: opt(r.b_till_numret),
-    };
-    // Spärrarna gäller även i det dolda.
-    for (const x of [A, B]) {
-      if (!x) continue;
-      const own = (r.dialog ?? '')
-        .split('\n')
-        .filter((l) => l.toLowerCase().startsWith(x.name.toLowerCase()))
-        .join(' ');
-      const g = violatedGuard(x, own);
-      if (g) {
-        this.stats.guarded++;
-        this.o.ev('scen.spärr', { kind: sc.kind, a: sc.a, b: sc.b, vem: x.id, spärr: g.log, dialog: r.dialog });
-        this.o.out(`  - 🔒 _scenen stoppades: ${g.log ?? 'spärr'}_`);
-        return;
+  /** Det senaste som har hänt i världen (för spelledaren). */
+  recent(n = 25) {
+    return this.log
+      .filter((e) => e.kind !== 'plan')
+      .slice(-n)
+      .map((e) => `[${this.stamp(e.t)}] ${e.kind}${e.place ? ' @' + e.place : ''} (${e.who.join(', ')}): ${e.text}`)
+      .join('\n');
+  }
+
+  private sceneSystem(extra: string) {
+    const own = this.name(this.owner);
+    return `${FICTION}
+Du spelar upp en scen i en dold simulering av en liten ort. Varje person agerar BARA utifrån sitt eget kort och minne, mänskligt och i eget intresse: man ljuger, undviker, blir arg, ångrar sig och kan försäga sig under stress. Ingen vet något som inte står i hens kort, ingen hittar på bevis eller händelser som inte följer av korten, och det som ligger efter "Tid" har inte hänt. Du bestämmer inte i förväg hur det slutar.
+${extra}
+${this.rules}
+Fälten:
+- "minnen": per deltagare det hen nu vet, tror eller har gjort, i du-form, med vem som sa det och detaljer som tider, bilar och platser. Är polisen med får "polis" också minnen.
+- "sms": bara sms som skickas under scenen, med exakt text i avsändarens stil. Mottagaren "numret" är ${own}s gamla telefonnummer: dit går sms från den som bara har det numret till ${own}, och från den som har ett verkligt skäl att nå den som har numret nu.
+- "observerbart": det andra i närheten skulle kunna märka (ljud, ljus, bilar, rop, plask). "spår": fysiska spår som blir kvar.
+- "stress": ändring per deltagare, heltal från -1 till 2, oftast 0.
+Person-id: ${this.c.characters.map((x) => x.id).join(', ')}, polis.
+SVARA med JSON: {"varaktighet_minuter": <n>, "förlopp": "3–6 meningar, konkret: vem gör och säger vad", "repliker": ["Namn: ...", ...], "sms": [{"från": "<id>", "till": "<id>|numret", "text": "..."}], "minnen": {"<id>": ["..."]}, "platser_efter": {"<id>": "plats"}, "stress": {"<id>": 0}, "observerbart": ["..."], "spår": ["..."], "våld": [{"från": "<id>", "mot": "<id>", "vad": "...", "risk": <0–1>}]}`;
+  }
+
+  /** Ett skäl att förkasta en spelad scen (t.ex. en spärr i fallet). */
+  protected veto(_r: Reply, _who: string[]): string | undefined {
+    return undefined;
+  }
+
+  /** Spelar en scen och för in utfallet i världen. */
+  async play(sc: Scene): Promise<void> {
+    const now = (this.t = Math.max(this.t, sc.at));
+    let who = [...new Set(sc.who.map((x) => this.id(x)).filter((x): x is string => !!x && x !== 'numret'))];
+    let note = '';
+    let fallback: string | undefined;
+    if ((sc.typ === 'sms' || sc.typ === 'samtal') && who.length === 2) {
+      // Den som söker en död, eller bara har ägarens gamla nummer, når inte fram.
+      const gone = who.find((x) => !this.alive(x));
+      const from = who.find((x) => x !== (gone ?? this.owner)) ?? who[0];
+      const lost = gone ?? (who.includes(this.owner) && this.onlyOld(from) ? this.owner : undefined);
+      const old = lost === this.owner && this.onlyOld(from);
+      if (lost && sc.typ === 'samtal') {
+        this.stats.missed++;
+        this.add({ t: now, kind: 'missat', who: [from], text: `${this.name(from)} ringde ${this.name(lost)}${old ? 's gamla nummer' : ''}. Ingen svarade.`, data: { numret: old } });
+        return this.remember(from, `Du ringde ${this.name(lost)} ${clock(now)} men fick inget svar.`, 'själv', now);
+      }
+      if (lost) {
+        who = [from];
+        fallback = old ? 'numret' : lost;
+        note = `${this.name(from)} skriver till ${this.name(lost)}${old ? 's gamla nummer' : ''}. ${this.name(lost)} får INTE sms:et och svarar inte. Sätt mottagaren till "${fallback}".`;
       }
     }
-    this.stats.scenes++;
-    if (sc.kind === 'förhör') this.stats.interviews++;
-    this.o.ev('scen', { kind: sc.kind, a: sc.a, b: sc.b, syfte: sc.syfte, ...r });
-    const title =
-      sc.kind === 'förhör' ? `Förhör: polisen och ${A.name}` : sc.kind === 'polisen' ? `${A.name} ringer polisen` : `${A.name} ${sc.kind === 'ringa' ? 'ringer' : 'träffar'} ${B!.name}`;
-    this.o.out(`\n> 🔒 \`${this.label(t)}\` **${title}** (${sc.syfte})\n>\n> ${(r.dialog ?? '').split('\n').join('  \n> ')}\n`);
-    const src = sc.kind === 'förhör' || sc.kind === 'polisen' ? 'polisen' : `${sc.kind === 'ringa' ? 'samtal' : 'träff'} med ${B?.name}`;
-    const srcB = `${sc.kind === 'ringa' ? 'samtal' : 'träff'} med ${A.name}`;
-    this.learn(A, r.a_fick_veta, src, r.a_stress);
-    if (B) this.learn(B, r.b_fick_veta, srcB, r.b_stress);
-    if (!B) for (const f of r.b_fick_veta ?? []) this.noteForPolice(`Från ${A.name}: ${f}`);
-    this.trace(A, r.a_till_numret, title);
-    if (B) this.trace(B, r.b_till_numret, title);
-  }
-
-  private learn(x: CaseCharacter, facts: string[] | undefined, from: string, stress: number | undefined) {
-    const a = this.s.agents[x.id];
-    a.heard ??= [];
-    for (const f of (facts ?? []).slice(0, 4)) a.heard.push({ t: this.s.t, text: String(f), from });
-    if (typeof stress === 'number') a.stress = Math.max(0, Math.min(10, a.stress + Math.max(-1, Math.min(2, Math.round(stress)))));
-  }
-
-  /** Ett spår till spelaren: personen får ett skäl att höra av sig. */
-  private trace(x: CaseCharacter, why: string | null | undefined, title: string) {
-    if (!why || why === 'null') return;
-    const talked = (this.s.chats[x.id] ?? []).length > 0;
-    if (!talked) return;
-    // Inte för ofta från samma person, och inte för många per dag: annars blir det tjat.
-    const day = dayIndex(this.s.t);
-    const gap = this.s.t - (this.lastTrace[x.id] ?? -Infinity) < this.o.cfg.traceGapMinutes;
-    if (gap || (this.tracesToday[day] ?? 0) >= this.o.cfg.tracesPerDay) {
-      this.stats.tracesDropped++;
-      const orsak = gap ? 'gap' : 'dagskvot';
-      (this.stats as Record<string, number>)[`tracesDropped_${orsak}`] = ((this.stats as Record<string, number>)[`tracesDropped_${orsak}`] ?? 0) + 1;
-      this.o.ev('spår.stoppat', { vem: x.id, varför: why, orsak });
+    const absent = who.filter((x) => !this.alive(x));
+    who = who.filter((x) => this.alive(x));
+    if (!who.some((x) => x !== 'polis')) return;
+    if (absent.length && !note && sc.typ !== 'fynd') note = `${absent.map((x) => this.name(x)).join(' och ')} finns inte där och går inte att nå.`;
+    const head = [`Tid: ${this.stamp(now)}. Plats: ${sc.plats ?? 'okänd'}. Typ: ${sc.typ}.`, `Deltagare (bara de här är med, ingen annan): ${who.map((x) => this.name(x)).join(', ')}.`, `Upplägg: ${sc.upplägg}`, note];
+    const prompt = [...head, '', ...who.map((id) => 'PERSON\n' + this.card(id, 60))].join('\n');
+    let r: Reply;
+    try {
+      r = await this.o.ask('scen', this.sceneSystem(VIOLENCE), prompt);
+      const veto = this.veto(r, who);
+      if (veto) throw new Error(veto);
+    } catch (e) {
+      this.stats.failed++;
+      this.add({ t: now, kind: 'misslyckad', who, text: String(e).slice(0, 200) });
       return;
     }
-    this.lastTrace[x.id] = this.s.t;
-    this.tracesToday[day] = (this.tracesToday[day] ?? 0) + 1;
-    this.o.ev('spår', { vem: x.id, varför: why, scen: title });
-    this.stats.traces++;
-    this.o.out(`  - 🔒 _${x.name} vill skriva till numret: ${why}_`);
-    this.e.promptAgent(x.id, `Det här har just hänt (${title.toLowerCase()}). ${why}`);
+    this.stats.scenes++;
+    const { end, entry } = await this.apply(r, sc, who, now, fallback);
+    this.t = Math.max(this.t, end);
+    if (sc.typ === 'fynd' && this.death && !this.found) {
+      this.found = { t: end, by: who[0], place: this.death.place };
+      for (const id of who) this.remember(id, `Du hittade ${this.name(this.death.victim)} död (${this.death.place}) och larmade polisen.`, 'själv', end);
+    }
+    // Våld: slumpen avgör följden, inte modellen. Den som faller kan dö, vem det än är, men bara en gång per värld.
+    const v = (Array.isArray(r.våld) ? r.våld : []).map((x) => ({ ...x, from: this.id(x.från), to: this.id(x.mot) })).find((x) => x.from && x.to && who.includes(x.from) && who.includes(x.to));
+    if (!v?.from || !v.to) return;
+    const risk = clamp(Number(v.risk) || 0, 0, 0.9);
+    const roll = this.rng();
+    const fatal = !this.death && v.from !== v.to && v.to !== 'polis' && roll < risk;
+    this.stats.violence++;
+    this.add({ t: end, kind: 'våld', who: [v.from, v.to], place: sc.plats, text: `${v.vad} (risk ${risk.toFixed(2)}, slag ${roll.toFixed(2)}${fatal ? ': dödligt' : ''})` });
+    if (!fatal) return;
+    // Följden av ett dödligt ögonblick: modellen beskriver bara vad som händer efteråt.
+    this.death = { t: end, victim: v.to, how: String(v.vad), responsible: v.from, place: sc.plats ?? '' };
+    this.add({ t: end, kind: 'död', who: [v.to, v.from], place: sc.plats, text: `${this.name(v.to)} dör: ${v.vad}` });
+    const living = who.filter((x) => x !== v.to);
+    const after = `Det fysiska ögonblicket har redan hänt, och följden blev att ${this.name(v.to)} dog. Det var inte planerat. Beskriv bara de närmaste minuterna efteråt för de levande: chock, panik, försök att hjälpa, flykt, att städa undan eller ringa någon. "våld" är [].`;
+    try {
+      const r2 = await this.o.ask<Reply>('scen', this.sceneSystem(after), [`Tid: ${this.stamp(end)}. Plats: ${sc.plats ?? 'okänd'}.`, `Det som hände: ${entry.text}`, `Det fysiska ögonblicket: ${v.vad}. ${this.name(v.to)} är död.`, '', ...living.map((id) => 'PERSON\n' + this.card(id, 60))].join('\n'));
+      this.t = Math.max(this.t, (await this.apply(r2, { ...sc, typ: 'efter' }, living, end)).end);
+    } catch {
+      for (const id of living) this.remember(id, `${v.vad}. ${this.name(v.to)} rörde sig inte efteråt.`, 'själv', end);
+    }
+  }
+
+  /** För in en scens utfall: logg, minnen, platser, stress, sms och vittnen. */
+  private async apply(r: Reply, sc: Scene, who: string[], now: number, fallback?: string) {
+    const end = now + clamp(Number(r.varaktighet_minuter) || 15, 1, 240);
+    const obs = list(r.observerbart);
+    const entry = this.add({ t: now, end, kind: sc.typ === 'fynd' ? 'fynd' : 'scen', who, place: sc.plats, text: String(r.förlopp ?? ''), data: { typ: sc.typ, upplägg: sc.upplägg, repliker: list(r.repliker), spår: list(r.spår), observerbart: obs } });
+    const each = <T>(o: Record<string, T> | undefined, f: (id: string, v: T) => void) =>
+      Object.entries(o ?? {}).forEach(([k, v]) => {
+        const id = this.id(k);
+        if (id && who.includes(id)) f(id, v);
+      });
+    each(r.minnen, (id, facts) => {
+      const others = who.filter((x) => x !== id).map((x) => this.name(x));
+      for (const f of list(facts).slice(0, 6)) this.remember(id, f, sc.typ + (others.length ? ' med ' + others.join(' och ') : ''), end);
+    });
+    each(r.platser_efter, (id, p) => id in this.where && (this.where[id] = String(p)));
+    each(r.stress, (id, d) => id in this.stress && (this.stress[id] = clamp(this.stress[id] + clamp(Math.round(Number(d) || 0), -1, 2), 0, 10)));
+    for (const m of Array.isArray(r.sms) ? r.sms : []) {
+      const from = this.id(m.från);
+      const to = this.id(m.till) ?? fallback;
+      if (!from || from === 'polis' || !who.includes(from) || !to || to === 'polis' || !m.text) continue;
+      // Sms till det gamla numret hamnar hos den som har numret nu: spelaren.
+      if (to === 'numret' || (to === this.owner && this.onlyOld(from))) {
+        this.stats.toNumber++;
+        this.add({ t: now, kind: 'sms_till_gamla', who: [from], text: String(m.text) });
+      } else {
+        this.add({ t: now, kind: 'sms', who: [from, to], text: String(m.text), data: this.alive(to) ? undefined : { oläst: true } });
+        if (this.alive(to)) this.remember(to, `Sms från ${this.name(from)} ${clock(now)}: "${m.text}"`, 'sms', now);
+      }
+    }
+    if (obs.length && sc.typ !== 'sms' && sc.typ !== 'samtal') await this.witness(obs, who, now, sc.plats ?? '');
+    return { end, entry };
+  }
+
+  /** Vem i närheten märkte något? Avgörs av var alla är, inte av vad som vore spännande. */
+  private async witness(obs: string[], present: string[], now: number, place: string) {
+    const others = this.c.characters.filter((x) => this.alive(x.id) && !present.includes(x.id));
+    if (!others.length) return;
+    this.stats.witness++;
+    const system = `${FICTION}
+Du avgör vad andra personer på orten kan ha märkt av en händelse. Utgå bara från var de befinner sig, vad de gör, avstånd, mörker och om de sover. De flesta märker ingenting. Den som märker något uppfattar det ofullständigt (ljud, en bil, ett ljus), inte vem eller varför, om de inte faktiskt ser det.
+SVARA med JSON: {"<id>": "vad personen märkte, i du-form, med klockslag" | null, ...}`;
+    const prompt = [`Händelse ${this.stamp(now)} vid ${place}. Det som gick att märka:`, ...obs.map((x) => '- ' + x), '', 'Andra personer just nu:', ...others.map((x) => `- ${x.id} (${x.name}): ${this.where[x.id]}. Sover ${x.schedule?.sleep}–${x.schedule?.wake}.`)].join('\n');
+    try {
+      const r = await this.o.ask<Record<string, string | null>>('vittne', system, prompt);
+      for (const [id, txt] of Object.entries(r)) {
+        if (!txt || !others.some((x) => x.id === id)) continue;
+        this.remember(id, String(txt), 'iakttagelse', now);
+        this.add({ t: now, kind: 'iakttagelse', who: [id], place: this.where[id], text: String(txt) });
+      }
+    } catch {
+      /* ingen vittnesbild: ingen märkte något */
+    }
+  }
+
+  /** Kör köade scener vars tid är inne. Sover någon blir det av när alla är vakna. */
+  async runDue(t: number) {
+    this.t = t;
+    const due = this.queue.filter((x) => x.at <= t).sort((a, b) => a.at - b.at);
+    this.queue = this.queue.filter((x) => x.at > t);
+    for (const sc of due) {
+      const wake = Math.max(t, ...sc.who.map((id) => this.ch(id)?.schedule).map((s) => (s && !isAwake(s, t) ? nextWake(s, t) : t)));
+      if (wake > t) {
+        this.queue.push({ ...sc, at: wake + 20 });
+        this.stats.moved++;
+        this.o.log('rigg.scen.flyttad', { ...sc, till: wake + 20, orsak: 'sover' });
+      } else await this.play({ ...sc, at: t });
+    }
   }
 }

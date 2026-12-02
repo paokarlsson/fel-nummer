@@ -298,6 +298,19 @@
       "matte": "Hade ett hemligt förhållande med Jenny och var på väg hem från henne när han såg den grå bilen.",
       "jenny": "Hade ett hemligt förhållande med Matte, som var hos henne till 23:20 den kvällen.",
       "kenta": "Hade upptäckt att kassan var tom och ville ge Cecilia en chans att förklara sig innan han sa något till de andra."
-    }
+    },
+    "found": "2 07:40",
+    "clues": [
+      {"id": "gra-bil", "label": "grå bil vid grinden", "from": "matte", "pattern": "grå"},
+      {"id": "forlat", "label": "Cecilias förlåt", "from": "cecilia", "pattern": "förlåt"},
+      {"id": "radera", "label": "Cecilia vill radera", "from": "cecilia", "pattern": "radera"},
+      {"id": "kassan", "label": "kassan är tom", "pattern": "kassan.{0,40}(tom|saknas|borta)|400 ?000"},
+      {"id": "diesel", "label": "diesel", "pattern": "diesel"},
+      {"id": "kvinna", "label": "kvinna på bryggan", "pattern": "kvinna"},
+      {"id": "jaktradio", "label": "jaktradion", "pattern": "jaktradio"},
+      {"id": "poker", "label": "Rogges poker", "pattern": "poker"},
+      {"id": "matte-jenny-1", "label": "Matte och Jenny", "from": "matte", "pattern": "^(?=[\\s\\S]*jenny)(?=[\\s\\S]*(hos|ihop|förhållande|var med))"},
+      {"id": "matte-jenny-2", "label": "Matte och Jenny", "from": "jenny", "pattern": "^(?=[\\s\\S]*matte)(?=[\\s\\S]*(hos mig|ihop|förhållande))"}
+    ]
   }
 }
