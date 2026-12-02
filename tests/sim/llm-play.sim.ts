@@ -56,11 +56,11 @@ const out = (s: string) => appendFileSync(file, s + '\n');
 
 const PERSONAS: Record<string, string> = {
   detektiv:
-    'Du är nyfiken och aktiv. Du säger tidigt att du har fått numret nyligen och inte är Kenta. Du ställer frågor, sparar kontakter, och vidarebefordrar sms mellan personerna för att se hur de reagerar.',
+    `Du är nyfiken och aktiv. Du säger tidigt att du har fått numret nyligen och inte är ${c.player.previousOwner}. Du ställer frågor, sparar kontakter, och vidarebefordrar sms mellan personerna för att se hur de reagerar.`,
   forsiktig:
     'Du är försiktig och skriver sällan: högst ett kort sms per gång, och ofta inget alls. Du läser allt noga. Du svarar bara när det verkar viktigt, och vidarebefordrar bara när du är säker på att det hjälper. Du skriver inte till polisen förrän du har något konkret.',
   bluff:
-    'Du låtsas vara Kenta så länge det går, för att se vad folk avslöjar när de tror att de skriver till honom. Efter att Kenta har hittats död byter du taktik och säger att du har numret nu, men du ljuger gärna om vad du vet för att pressa folk.',
+    `Du låtsas vara ${c.player.previousOwner} så länge det går, för att se vad folk avslöjar när de tror att de skriver till hen. När någon har hittats död byter du taktik och säger att du har numret nu, men du ljuger gärna om vad du vet för att pressa folk.`,
 };
 
 class CliProvider implements LlmProvider {

@@ -16,6 +16,7 @@ export interface Cast {
   start: string;
   world: string;
   player: CaseFile['player'];
+  /** Den vars gamla nummer spelaren har fått. Vem som dör avgörs av simuleringen. */
   victim: string;
   services: CaseService[];
   premiseEvents: CaseEvent[];
@@ -171,7 +172,7 @@ export class Forge {
       ? 'Kroppen är hittad. Simuleringen är klar.'
       : this.death
         ? `${this.ch(this.death.victim)!.name} är död (${this.stamp(this.death.t)}), men ingen har hittat kroppen än. Spela upp efterspelet realistiskt: den som var inblandad försöker skydda sig (städa, ljuga, skapa alibi, sms:a offrets nummer som om inget hänt), andra märker att offret inte svarar. Låt någon hitta kroppen när det är rimligt, senast måndag förmiddag (typ "fynd").`
-        : `Ingen har dött än. Öka trycket på konflikter som redan finns i personernas kort, och låt dem krocka. Söndag kväll eller natt ska en konfrontation kunna gå så långt att ${this.ch(c.victim)!.name} dör, men du bestämmer inte vem som orsakar det eller hur: du sätter bara upp möten där konflikter krockar, gärna på platser där det kan gå illa (bryggan, mörker, alkohol). Om det blir fysiskt avgör slumpen följden. Har ingen dött, fortsätt låta trycket växa.`;
+        : `Ingen har dött än. Öka trycket på konflikter som redan finns i personernas kort, och låt dem krocka. Söndag kväll eller natt ska en konfrontation kunna gå så långt att någon dör, men du bestämmer inte vem, vem som orsakar det eller hur: du sätter bara upp möten där konflikter krockar, gärna på platser där det kan gå illa (bryggan, mörker, alkohol). Om det blir fysiskt avgör slumpen följden. Har ingen dött, fortsätt låta trycket växa.`;
     const system = `${FICTION}
 Du är spelledaren i en dold simulering av en helg i en liten by. Du väljer vad som händer härnäst: vilka som träffas, ringer eller sms:ar, och var alla befinner sig. Du hittar inte på händelser som ingen person har skäl till: varje scen ska följa av någons mål, rädsla eller av något som just hänt.
 Regler:
@@ -262,7 +263,8 @@ SVARA med JSON: {"varaktighet_minuter": <n>, "förlopp": "3–6 meningar, konkre
       const risk = Math.max(0, Math.min(0.9, Number(v.risk) || 0));
       const roll = this.rng();
       this.stats.violence++;
-      const fatal = !this.death && to === this.cast.victim && this.alive[to] && roll < risk;
+      // Den som faller kan dö, vem det än är. Ett fall utan någon annan inblandad blir ingen gåta och räknas inte.
+      const fatal = !this.death && from !== to && this.alive[to] && roll < risk;
       this.add({ t: end, kind: 'våld', who: [from, to], place: sc.plats, text: `${v.vad} (risk ${risk.toFixed(2)}, slag ${roll.toFixed(2)}${fatal ? ': dödligt' : ''})`, data: { ...v, risk, roll, fatal } });
       if (fatal) await this.aftermath(sc, who, end, from, to, String(v.vad), entry.text);
       break;
@@ -386,6 +388,8 @@ export async function compile(f: Forge, o: ForgeOptions): Promise<CaseFile> {
   const d = f.death!;
   const found = f.found!;
   const victim = c.characters.find((x) => x.id === d.victim)!;
+  /** Den vars gamla nummer spelaren har. Kan vara offret, den skyldiga eller ett vittne. */
+  const owner = c.characters.find((x) => x.id === c.victim)!;
   const living = c.characters.filter((x) => x.id !== d.victim);
   const truthLog = f.log
     .filter((e) => e.kind !== 'plan')
@@ -414,7 +418,7 @@ SVARA med JSON: {"secret": "...", "cover": "...", "story": "...", "goals": "..."
     o,
     'kompilator',
     `${FICTION}
-Du gör om en simulerad helg till slutet av ett sms-deckarspel. Spelaren har ${victim.name}s gamla nummer och har fått de sms som skickades dit. Spelaren kan bara få veta saker genom att personerna berättar i sms, och kan vidarebefordra sms till polisen.
+Du gör om en simulerad helg till slutet av ett sms-deckarspel. Spelaren har ${owner.name}s gamla nummer och har fått de sms som skickades dit. Spelaren kan bara få veta saker genom att personerna berättar i sms, och kan vidarebefordra sms till polisen.
 - evidence: 3–6 bevis som pekar mot den ansvariga. Varje bevis är något en NAMNGIVEN person faktiskt vet (står i hens minne) eller ett sms som kom till spelaren. "from" är personens id (eller null om det är ett sms till spelaren, då från avsändaren). "pattern" är ett kort regex (skiftlägesokänsligt, svenska) som matchar ordet eller frasen personen rimligen skulle använda i ett sms om det (t.ex. "diesel|dieselbil"). Inga bevis som bara den ansvariga själv vet, utom sms hen redan har skickat till spelaren.
 - right: polisens upplösning när spelaren pekar ut rätt person med bevis (3–4 meningar). wrong: när spelaren pekar ut fel ({name} = den utpekade). weak: rätt person men för lite bevis ({name}).
 - timeline: sanningen, 8–14 korta rader med veckodag och klockslag.
@@ -448,10 +452,10 @@ SVARA med JSON: {"evidence": [{"id": "kort-id", "label": "...", "from": "<id>"|n
     sv.id === 'polis'
       ? {
           ...sv,
-          persona: `Polisen i Värmland. Du är utredaren Ingrid Lind: saklig, vänlig men kortfattad. Innan ${victim.name} har hittats finns inget ärende, och en vuxen man som inte svarar i telefon är inget polisärende.`,
+          persona: `Polisen i Värmland. Du är utredaren Ingrid Lind: saklig, vänlig men kortfattad. Innan ${victim.name} har hittats finns inget ärende, och en vuxen som inte svarar i telefon är inget polisärende.`,
           knows: [
             { at: foundAt, text: R.foundText },
-            { at: fmt(found.t + 240), text: `${victim.name} var en av sex i ett spelsällskap som vann 2,1 miljoner i lördags. Raden är registrerad på hans gamla nummer ${c.player.number}, som nu har en ny ägare.` },
+            { at: fmt(found.t + 240), text: `${victim.name} var en av sex i ett spelsällskap som vann 2,1 miljoner i lördags. Raden är registrerad på ${owner.fullName}s gamla nummer ${c.player.number}, som nu har en ny ägare.` },
           ],
         }
       : sv,
@@ -459,7 +463,7 @@ SVARA med JSON: {"evidence": [{"id": "kort-id", "label": "...", "from": "<id>"|n
   const events: CaseEvent[] = [
     ...c.premiseEvents,
     ...toPlayer.map((e) => ({ at: fmt(e.t), from: e.who[0], text: e.text })),
-    { at: fmt(found.t + 180), from: 'kuriren', news: { paper: 'Västersjö-Kuriren', head: `Man hittad död i Västersjö`, sub: 'Polisen utesluter inte brott.' } },
+    { at: fmt(found.t + 180), from: 'kuriren', news: { paper: 'Västersjö-Kuriren', head: `Dödsfall vid Västersjön`, sub: 'Polisen utesluter inte brott.' } },
     { at: fmt(endT), from: 'polis', text: 'Polisen i Värmland igen. Vi behöver din bedömning nu. Vem tror du gjorde det?', end: true },
   ].sort((a, b) => parseAt(a.at) - parseAt(b.at));
 
@@ -544,7 +548,6 @@ export async function check(f: Forge, cf: CaseFile, o: ForgeOptions): Promise<Ch
   if (errs.length) reasons.push(...errs.map((e) => 'validering: ' + e));
   const d = f.death;
   if (!d) reasons.push('ingen död');
-  if (d && d.victim !== f.cast.victim) reasons.push(`fel offer: ${d.victim}`);
   if (d && !d.responsible) reasons.push('ingen ansvarig (olycka utan inblandad)');
   const ev = cf.endings.evidence ?? [];
   const sources = new Set(ev.map((x) => x.from ?? 'sms'));
