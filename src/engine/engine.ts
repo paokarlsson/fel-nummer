@@ -167,8 +167,10 @@ export class Engine {
     const sv = this.c.services.find((x) => x.id === chat);
     if (sv) {
       // Dynamiskt slut: när polisen har fått tillräckligt med bevis ber den om spelarens bedömning direkt.
+      // Före fyndet finns inget ärende, och då räcker inga bevis.
       const e = this.c.endings;
-      if (sv.id === this.tipTo && e.endOnEvidence && !this.s.endReached && this.evidenceGiven().length >= (e.minEvidence ?? 2)) {
+      const open = !this.c.truth.found || this.s.t >= parseAt(this.c.truth.found);
+      if (sv.id === this.tipTo && e.endOnEvidence && open && !this.s.endReached && this.evidenceGiven().length >= (e.minEvidence ?? 2)) {
         this.queue = this.queue.filter((j) => !(j.kind === 'service' && j.id === sv.id));
         this.log(sv.name, 'info', `har fått tillräckligt med bevis (${this.evidenceGiven().join(', ')})`);
         this.enqueue({ kind: 'event', ev: { at: this.c.start, from: sv.id, text: e.endOnEvidence, end: true } });

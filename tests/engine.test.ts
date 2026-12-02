@@ -430,7 +430,12 @@ describe('tips och bevis', () => {
     e.forward(s.chats.matte[0], 'matte', 'polis');
     await e.idle();
     expect(s.endReached).toBeFalsy();
+    // Före fyndet finns inget ärende: då räcker inga bevis.
     e.playerSend('polis', 'Cecilia skrev förlåt mitt i natten och raderade det.');
+    await e.idle();
+    expect(s.endReached).toBeFalsy();
+    s.t = parseAt(c2.truth.found!);
+    e.playerSend('polis', 'Cecilia skrev förlåt och ville att jag skulle radera allt.');
     await e.idle();
     expect(s.endReached).toBe(true);
     expect(s.chats.polis.at(-1)?.text).toBe('Det räcker. Vem tror du?');

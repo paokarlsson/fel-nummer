@@ -103,6 +103,7 @@ Du skriver en persons kort för ett sms-deckarspel, utifrån vad personen själv
 - story: personens bild av det som har hänt och läget nu, efter att ${victim.name} har hittats död.
 - goals: vad personen vill nu.
 - promptExtra: när och för vem personen skulle kunna berätta det hen vet (förtroende, tryck, rädsla). Inga klockslag, bara villkor.
+Spelet går ut på att en okänd person har ${owner.name}s gamla nummer och får sms dit. Den okände står utanför kretsen och är den enda personen kan skriva till utan att det sprids på orten. Låt goals säga vad personen vill av den okände (få veta något, få hjälp, bli trodd, lätta sitt samvete), och låt promptExtra säga vad som får personen att berätta det hen vet för just den okände, inte bara för polisen.
 SVARA med JSON: {"secret": "...", "cover": "...", "story": "...", "goals": "...", "promptExtra": "..."}`,
       `${x.fullName}. ${x.bio}\nFörut: hemlighet: ${x.secret} Läge: ${x.story}\n\nMinne:\n${memory(x.id)}`,
     );
@@ -179,13 +180,17 @@ export function checkEvidence(w: World, ev: Evidence[], culprit: string, texters
   const kept: Evidence[] = [];
   const dropped: { id: string; why: string }[] = [];
   const toPlayer = w.log.filter((e) => e.kind === 'sms_till_gamla');
+  /** Ett sms till spelaren kan bara vara ett bevis, annars räcker ett enda sms för ett gripande. */
+  const used = new Set<number>();
   for (const x of ev) {
     const from = x.from ? String(x.from) : undefined;
     let why = '';
     try {
       const re = new RegExp(x.pattern, 'i');
-      const inSms = toPlayer.some((e) => (!from || e.who[0] === from) && re.test(e.text));
-      if (inSms) why = '';
+      const hits = toPlayer.map((e, i) => ((!from || e.who[0] === from) && re.test(e.text) ? i : -1)).filter((i) => i >= 0);
+      const free = hits.find((i) => !used.has(i));
+      if (free !== undefined) used.add(free);
+      else if (hits.length) why = 'samma sms som ett annat bevis';
       else if (from === culprit) why = 'bara den skyldiga vet';
       else if (!from || !(w.mem[from] ?? []).some((m) => re.test(m.text))) why = 'källan vet inte detta';
       else if (!texters.includes(from)) why = 'källan skriver aldrig till spelaren';
