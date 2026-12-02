@@ -1,12 +1,12 @@
 {
   "comment": "Inställningar för realismriggen. Granskningen efter varje omgång föreslår ändringar här (tests/sim/FEEDBACK.md).",
-  "version": 4,
-  "perPersonPlayer": 2,
+  "version": 5,
+  "perPersonPlayer": 3,
   "perPersonOther": 1,
-  "perDay": 8,
-  "traceGapMinutes": 240,
-  "tracesPerDay": 5,
-  "interviewsFrom": "2 13:00",
+  "perDay": 10,
+  "traceGapMinutes": 180,
+  "tracesPerDay": 7,
+  "interviewsFrom": "2 09:00",
   "bodyFound": "2 07:40",
   "sceneModel": "haiku"
 }

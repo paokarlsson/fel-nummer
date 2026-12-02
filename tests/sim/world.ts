@@ -355,9 +355,12 @@ export class World {
     if (!talked) return;
     // Inte för ofta från samma person, och inte för många per dag: annars blir det tjat.
     const day = dayIndex(this.s.t);
-    if (this.s.t - (this.lastTrace[x.id] ?? -Infinity) < this.o.cfg.traceGapMinutes || (this.tracesToday[day] ?? 0) >= this.o.cfg.tracesPerDay) {
+    const gap = this.s.t - (this.lastTrace[x.id] ?? -Infinity) < this.o.cfg.traceGapMinutes;
+    if (gap || (this.tracesToday[day] ?? 0) >= this.o.cfg.tracesPerDay) {
       this.stats.tracesDropped++;
-      this.o.ev('spår.stoppat', { vem: x.id, varför: why });
+      const orsak = gap ? 'gap' : 'dagskvot';
+      (this.stats as Record<string, number>)[`tracesDropped_${orsak}`] = ((this.stats as Record<string, number>)[`tracesDropped_${orsak}`] ?? 0) + 1;
+      this.o.ev('spår.stoppat', { vem: x.id, varför: why, orsak });
       return;
     }
     this.lastTrace[x.id] = this.s.t;

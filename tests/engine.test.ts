@@ -422,4 +422,20 @@ describe('tips och bevis', () => {
     await demo.e.idle();
     expect(lotto.services.find((x) => x.id === 'polis')!.replies).toContain(demo.s.chats.polis.at(-1)?.text);
   });
+  it('samma tips igen inom en timme skickas inte, och upprepningar kostar inget anrop', async () => {
+    let calls = 0;
+    const llm: LlmProvider = {
+      id: 'test',
+      complete: async (req) => (req.meta?.charId === 'polis' && calls++, { text: JSON.stringify({ text: 'Vi tittar på det.' }) }),
+      validateKey: async () => true,
+    };
+    const { e, s } = engine(lotto, { provider: llm });
+    expect(e.tip('rogge')).toBe(true);
+    await e.idle();
+    expect(e.tip('rogge')).toBe(false);
+    e.playerSend('polis', s.chats.polis.find((m) => m.from === 'player')!.text!);
+    await e.idle();
+    expect(calls).toBe(1);
+    expect(s.chats.polis.at(-1)?.text).toMatch(/Noterat/);
+  });
 });

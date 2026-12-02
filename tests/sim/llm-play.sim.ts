@@ -196,7 +196,7 @@ Du kan:
 - skicka sms: {"typ":"sms","till":"<adress>","text":"..."} (adress = numret, eller grupp:<id>)
 - vidarebefordra ett mottaget sms: {"typ":"vidarebefordra","id":<sms-nummer>,"till":"<adress>"}
 - spara ett nummer som kontakt (bara nya eller ändrade namn): {"typ":"spara","nummer":"<nummer>","namn":"<namn>"}
-- peka ut någon: {"typ":"peka_ut","nummer":"<nummer>","stugan":true|false}. Före slutet blir det ett tips till polisen, och spelet fortsätter. Ditt slutliga svar ger du när polisen ber om det.
+- peka ut någon: {"typ":"peka_ut","nummer":"<nummer>","stugan":true|false}. Före slutet blir det ett tips till polisen, och spelet fortsätter. Ditt slutliga svar ger du när polisen ber om det. Tipsa inte om samma person två gånger utan något nytt: vidarebefordra hellre de sms som styrker misstanken.
 Polisen behöver bevis för ett gripande: vidarebefordra sms som visar vad som hände, eller berätta vad du har sett.
 Skriv som en riktig människa i sms: kort, vardagligt, på svenska.
 Svara ENDAST med JSON: {"tankar":"vad du tror just nu, 1-3 meningar","handlingar":[...]}. En tom lista betyder att du väntar.`;
@@ -261,7 +261,10 @@ async function playerTurn(forced = false) {
     } else if (h.typ === 'peka_ut') {
       const id = e.chatForNumber(String(h.nummer));
       if (id && c.endings.accusable.includes(id) && !s.endReached && !forced) {
-        e.tip(id);
+        if (!e.tip(id)) {
+          ev('spelare.nekad', { orsak: 'samma tips inom en timme', om: id });
+          continue;
+        }
         earlyTips.push(`${stamp(s.t)} ${id}`);
         out(`\n### Tidigt utpekande blev ett tips till polisen: ${e.char(id)?.name}\n`);
         continue;

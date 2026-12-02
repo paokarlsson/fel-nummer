@@ -264,6 +264,10 @@ export class Engine {
   private async serviceReply(id: string): Promise<string | null> {
     const sv = this.c.services.find((x) => x.id === id);
     if (!sv?.persona || this.d.provider.id === 'mock') return null;
+    if (!this.serviceHasNews(id)) {
+      this.log(sv.name, 'info', 'inget nytt: kort kvittens');
+      return 'Noterat. Den uppgiften har vi redan.';
+    }
     const limit = this.d.callLimit?.() ?? 0;
     if (limit > 0 && this.s.usage.calls >= limit) return null;
     try {
@@ -287,6 +291,18 @@ export class Engine {
       this.log(sv.name, 'error', `svarade inte: ${String(e).slice(0, 120)}`);
     }
     return null;
+  }
+
+  /** Har spelaren skrivit något nytt till tjänsten sedan dess senaste svar? Upprepningar kostar inget anrop. */
+  private serviceHasNews(id: string): boolean {
+    const msgs = (this.s.chats[id] ?? []).filter((m) => m.from !== 'system');
+    let last = -1;
+    msgs.forEach((m, i) => m.from !== 'player' && (last = i));
+    const norm = (m: Message) => `${m.fwdFrom ?? ''}|${m.text ?? ''}|${m.news?.head ?? ''}|${m.image ?? ''}`.toLowerCase().replace(/\s+/g, ' ').trim();
+    const earlier = new Set(msgs.slice(0, last + 1).filter((m) => m.from === 'player').map(norm));
+    const fresh = msgs.slice(last + 1).filter((m) => m.from === 'player');
+    if (last < 0) return true;
+    return fresh.some((m) => !earlier.has(norm(m)));
   }
 
   // ---------- händelser ----------
@@ -642,12 +658,15 @@ export class Engine {
   }
 
   /** Före slutet: att peka ut någon blir ett tips till polisen, och spelet fortsätter. */
-  tip(id: CharId) {
+  tip(id: CharId): boolean {
     const ch = this.char(id);
-    if (!ch || this.s.ended) return;
+    if (!ch || this.s.ended) return false;
+    // Samma misstanke igen inom en timme skickas inte: spelaren har redan sagt det.
+    if ((this.s.tips ?? []).some((x) => x.accused === id && this.s.t - x.t < 60)) return false;
     (this.s.tips ??= []).push({ t: this.s.t, accused: id });
     this.log('du', 'info', `tipsade polisen om ${ch.name}`);
     this.playerSend(this.tipTo, `Jag tror att det var ${ch.fullName} (${ch.number}).`);
+    return true;
   }
 
   /** Bevisen som spelaren har gett polisen: vidarebefordrade eller skrivna sms som matchar fallets bevis. */

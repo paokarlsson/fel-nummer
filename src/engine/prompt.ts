@@ -211,6 +211,8 @@ export function buildServiceSystem(c: CaseFile, sv: CaseService): string {
     `- Avslöja aldrig vem som har lämnat uppgifter, och lova ingenting.`,
     `- Tips med nya uppgifter eller vidarebefordrade sms tar du på allvar. Upprepar avsändaren samma misstanke utan något nytt säger du det kort, och du blir mer skeptisk.`,
     `- Svara inte på allt: flera sms i rad får ett gemensamt svar.`,
+    `- Upprepa aldrig dina egna tidigare formuleringar. Har du redan sagt att avsändaren ska ringa 112 eller höra av sig, säg det inte igen.`,
+    `- Fråga aldrig vem avsändaren tror har gjort det, och be inte om bedömningar. Du tar emot uppgifter.`,
     ``,
     `SVARSFORMAT: endast JSON {"text": "dina sms, en rad per sms"}`,
   ].join('\n');
