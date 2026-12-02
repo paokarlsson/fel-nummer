@@ -2,52 +2,49 @@
 
 | Värld | Status | Ansvarig | Död | Bevis | Sms till spelaren | Trov/intr/rätt/villo | Kontroll | Anrop | Min |
 |---|---|---|---|---|---|---|---|---|---|
-| 1 | klar | rogge | 2 00:29 | 4 | 17 | 2/3/2/4 | ok | 104 | 46 |
-| 2 | klar | goran | 1 03:30 | 6 | 16 | 3/4/2/4 | ok | 81 | 31 |
-| 3 | klar | kenta | 0 23:31 | 5 | 9 | 2/3/2/3 | bevisen har bara en källa | 33 | 13 |
-| 4 | ingen död | - | - | - | - | - | - | 129 | 55 |
+| 1 | klar | rogge | 2 00:29 | 5 | 17 | 2/3/2/4 | ok | 7 | 4 |
+| 2 | klar | goran | 1 03:30 | 6 | 16 | 3/3/4/3 | ok | 7 | 4 |
+| 3 | klar | kenta | 0 23:31 | 5 | 9 | 2/3/2/3 | ok | 7 | 3 |
 
 Bäst: värld 2
 
 ## Värld 1
-Fallet har ett bra mänskligt grundkonflikt (vinst, skuld, fel nummer) och flera personer med egna hemligheter, men tidslinjen går inte ihop och flera handlingar saknar rimlig motivering. Spelaren får nästan bara Rogges och Jennys sms och kan därför knappt avgöra hur Kenta dog eller vem som bär ansvaret.
+Fallet har många lager (vinst, skuld, förskingring, olagligt nät, hemligt förhållande) och flera rimliga misstänkta, men tidslinjen och motiven hänger inte ihop på flera ställen. Spelaren kan se att Rogge var arg och på plats, men inget i smsen eller beviskedjan leder fram till att det var just Rogge som orsakade dödsfallet.
 
 Svagheter:
-- Rogge hänger vid bryggstolparna i sjön från 22:04 till 00:17, drygt två timmar. Det är fysiskt orimligt, eftersom han skulle ha drabbats av allvarlig nedkylning, och han skulle ha hörts eller setts av Cecilia (23:03–23:12) och Göran (23:57).
-- Kenta ringer inte efter hjälp och försöker inte få upp Rogge på över två timmar. Göran hittar Kentas stövlar och gör ingenting. Ingen agerar rimligt, och det finns inget motiv som förklarar det.
-- Göran ger hjärt-lungräddning på Kenta men ringer inte 112. Kenta ligger kvar tills Jenny och Matte hittar honom 02:45. Det är en stor lucka, särskilt som Göran kommer undan utan följder.
-- Jenny skriver att Cecilia var hos Kenta 'klockan TRE med grå dieselkombi'. Enligt sanningen kom Cecilia 06:44 och 23:03, inte vid tre. Jennys uppgift är antingen fel eller en oförklarad motsägelse.
-- Matte hörde plasket och de arga rösterna 'före 23:22', men enligt sanningen föll Rogge i sjön 22:04. Matte och Jenny är dessutom inte på platsen, så Mattes ljudvittnesmål är oförklarat.
-- Rogge skriver 15:57 'JAG STÅR HOS KENTA'. Enligt sanningen går han hem till fots samma minut, och hans pickup blir stående kvar. Det ger en tvetydig bild av var han är.
-- Rogge sms:ar flera gånger att Kenta säger att numret inte längre är Kentas, men spelaren (som har numret) har aldrig svarat. Hur Rogge vet detta förklaras inte.
-- Ansvaret är juridiskt och moraliskt oklart. Kenta halkar, slår tinningen och dör efter att Rogge dragit i jackan, vilket ser mer ut som en olycka eller vållande än mord. Det finns också flera tidigare knuffar och fall, så det är svårt att peka ut vilken handling som dödade Kenta.
-- Bevisen mot Rogge består bara av hans egen ilska och närvaro. Inget i sms:en visar att han drog i jackan eller att han var vid bryggan vid dödsögonblicket, så slutsatsen kräver att spelaren gissar.
-- Villospåren (Cecilias förskingring, Görans nät, Jenny och Mattes förhållande) är rimliga, men de avgörs inte tydligt. Jennys starka misstankar mot Cecilia leder spelaren åt fel håll utan att det finns något sätt att avfärda dem.
-- Göran har ett olagligt nät, raderar bilder och ljuger för Kenta, och han är ändå den som gör hjärt-lungräddningen. Hans roll är överlastad med sammanträffanden (han är nära vid knuffen, vid fallet, vid stövlarna och vid döden).
+- Jenny skriver att Cecilia var hos Kenta 'klockan TRE' i natt, men sanningen säger att Cecilia kom till grusplanen 06:44. Det är en direkt tidsmotsägelse, och 'bildörren på natten' som Jenny bygger sin misstanke på passar inte med en morgonvisit.
+- Rogge får veta 01:52 att numret inte längre är Kentas, och han står hos Kenta. Ändå fortsätter han skicka hotsms till ett okänt nummer 02:04, 06:44, 15:57 och 17:06 i stället för att fråga Kenta om det nya numret. Det är bara en spelmekanisk ursäkt för att mata spelaren med ledtrådar.
+- Rogge knuffar Kenta 02:01 och är sedan kvar vid stugan till söndag kväll. Det förklaras inte varför Kenta låter honom stanna, och 'vi vet att du läser det här' (15:57) är obegripligt.
+- 'Tystnadsavdrag' (sön 20:47) saknar förklaring. Spelaren får aldrig veta vad Rogge hotar med eller vad Kenta ska tiga om.
+- Göran är med och hjälper upp Rogge 00:17, men var han är 00:29 när Kenta dör sägs inte. Han vore ett naturligt ögonvittne, så luckan känns som en konstruktion.
+- Dödsfallet är nästan ett olycksfall: Rogge är nyss räddad, frusen och full och drar i jackan. 'Ansvarig' blir därför oklart, och beviset 'Rogge undvek att säga vad som hände' räcker inte för att peka ut honom framför Cecilia eller Göran.
+- Beviskedjan är tunn och cirkulär. Tre av fem bevis kommer från Rogges egna sms eller bygger på hans ilska, och inget placerar honom vid bryggan vid dödstillfället. Spelaren kan bara gissa att den som är argast och på plats är skyldig.
+- Sms-flödet till spelaren innehåller nästan inget om vad som hände vid bryggan, det vill säga knuffen, nätet, fallet i vattnet och jackan. Det mesta avgörande finns bara i facit, så spelaren måste gissa.
+- För många sidospår (nätet, resekassan, Nordlund, Jenny och Matte, vinsten) utan tydlig koppling till huvudhändelsen. Det är ovanligt många personer och tillfällen vid samma brygga under två nätter.
+- Jenny fortsätter skriva till ett obesvarat nummer i två dygn utan att ringa eller kolla på annat sätt. Det är lite tunt, men går att köpa.
 
 ## Värld 2
-Fallet har ett mänskligt och tätt nät av hemligheter: skuld, förskingring, ett dolt förhållande och en lögnare som var sist med offret. Tidslinjen håller för det mesta. Men Göran syns knappt i sms-materialet, och nästan allt som pekar på honom hänger på Matte, som själv ljuger och är misstänkt. Det gör lösningen svår att nå på ett rättvist sätt.
+Fallet hänger ihop i stora drag, och Göran pekas ut av flera oberoende spår (Mattes vittnesmål, den krattade gårdsplanen, Rogges iakttagelse av stenen, Jennys roddare). Det tappar på några tidsmässiga och logiska skavanker. Dessutom ligger motivet, ett olagligt nät, långt från Lotto-pengarna som driver alla villospår, så upplösningen blir lite antiklimaktisk.
 
 Svagheter:
-- Göran skickar inget sms alls. Spelaren får aldrig höra honom, och inget av de sms som visas nämner nät, grannstrid eller tomtgräns. Spåret till honom är därför nästan helt bevisdrivet.
-- Matte är den enda källan till fyra av sex bevis mot Göran (bråket, Kentas ord, nykrattad plan, de två frågorna). Han ljuger själv och är rädd för att bli misstänkt. Han blir en lika stark mördarkandidat, eftersom han var sist med Kenta, hade bråk med honom och döljer det. Spelaren kan lätt lägga skulden på honom.
-- Matte, Jenny och Rogge skriver alla till Kentas gamla nummer. Rogge känner inte till bytet, men Matte skriver att Kenta 'bad' honom gå förbi stugan, vilket borde ha skett på det nya numret. Det är en lucka i trovärdigheten.
-- Matte hävdar kl 00:29 att han inte knackade och bara hörde bråk. Sanningen är att han stod vid stugan till 02:40, kliver emellan Göran och Kenta kl 01:04 och pratar med Kenta. Lögnen är rimlig men svår att avslöja utan att Matte erkänner. Det är oklart vilken fråga eller motsägelse som får honom att göra det.
-- Göran blev bevittnad kasta Kenta i vattnet kl 21:51. Efteråt går Kenta på stranden igen och ingen ringer polisen. Att Kenta fortfarande drunknar i samma djupa vatten kl 03:30 efter att tidigare ha klättrat upp därifrån är lite slarvigt motiverat. Brottet är dessutom mer ett dödsfall genom underlåtenhet än ett mord.
-- Matte lämnar Kenta ensam kl 02:40 trots att Göran hotat honom en timme tidigare. Det är mänskligt men svagt motiverat, särskilt eftersom han då vet att Göran är farlig.
-- Cecilias hemlighet (förskingring och två besök) syns inte i sms-materialet. Hennes kommande vägar är därför oklara. Jenny skriver bara oroliga sms utan konkret information. Hennes iakttagelse av Göran i båten (10:42) är det enda bevis som tydligt pekar på Göran, men det kräver att spelaren frågar henne rätt fråga.
-- Beviset 'Göran försade sig' kommer först vid larmet 14:08, alltså efter att fallet i praktiken är över. Det finns få bevis som en spelare kan nå tidigare.
-- Jenny säger 'efter igår' och 'allihop', vilket antyder ett gruppsammanhang som aldrig förklaras. Det kan förvirra mer än det bidrar.
+- Görans nät gömmer han både 23:01 och 03:51. Det är en motsägelse i tidslinjen, och Kenta kan inte fotografera 'nätplatsen' kl 02:40 om nätet redan är borta.
+- Kenta faller i vattnet 21:46 men beskrivs som 'blöt och blåfrusen' när Matte träffar honom efter 01:04, drygt tre timmar senare. Cecilia har dessutom träffat honom två gånger utan att nämna det.
+- Matte skriver 00:29 att han inte knackade och att allt såg lugnt ut, men 35 minuter senare går han upp med Kenta från stenarna. Han ljuger alltså för Kenta själv, vilket saknar motiv. Hemligheten säger bara att han ljög för Jenny.
+- Cecilia besöker Kenta vid bryggan 23:01 medan Göran samtidigt drar upp nätet på samma plats. Hon borde ha sett honom, och det förklaras inte.
+- Rogge har ingen närvaro vid sjön i tidslinjen och därmed ingen möjlighet. Jenny är nästan bara en kuliss för förhållandet med Matte. Villospåren är i praktiken Cecilia och Matte.
+- Göran dödar Kenta av misstag när han griper efter mobilen, så det är närmast vållande till annans död plus att han lämnar honom och döljer det. Motivet, ett olagligt nät, är svagt och hänger inte ihop med Lotto-temat, så avslöjandet blir platt.
+- Vittnet 'en man' som ror förbi 10:42 pekar inte ut Göran av sig själv. Och det är oklart varför Göran ror för att leta efter en man han sett drunkna, om det inte är för att kontrollera kroppen, vilket bör framgå.
+- Premissen med fel nummer är oklar. Kentas mobil är en fysisk pjäs vid 03:30, men alla sms hamnar hos en främling, och Jenny frågar 'vem har numret nu?' som om numret bytt ägare.
 
 ## Värld 3
-Grundidén är bra: ett lotterivinst-sms till fel person, en olycka på bryggan och flera som döljer saker. Tidslinjen har dock motsägelser, och lösningen (Kenta knuffade Rogge) är mer en bekännelse än ett mysterium. Bevisen är cirkumstantiella och kommer från Jenny, som inte var på plats och inte kan veta det hon förväntas säga.
+Ett knuffolycksfall på en brygga med bra sidospår (Göran, Cecilia, Matte och Jenny döljer alla något) och en fin tragisk kärna. Men tidslinjen och bevisen skaver, och det är oklart vad spelaren egentligen ska lösa och hur hon ska komma fram till det via sms från fel nummer.
 
 Svagheter:
-- Tidsmotsägelse: Rogge sms:ar kl 21:47 att han 'står utanför Kentas stuga', men tidslinjen säger att han kommer först 21:55. Kl 22:07 sms:ar han samtidigt som han ska slåss med Göran om nätet.
-- Rogges motiv att sms:a Kentas gamla nummer är oklart. Han står bredvid Kenta kl 23:22 och skulle ringa eller bara prata med honom. Han förklaras inte heller varför han skriver 'ni har hans nummer' just då.
-- Ambulansen: 112 ringdes 23:32–23:34, men Matte kommer först 00:16 och ska vinka in ambulansen. Det blir över 40 minuters väntan, och Göran rör sig fritt vid sjön 00:36–00:45 medan räddningen pågår. Det är orimligt eller åtminstone oförklarat.
-- Bevisen 'från Jenny' (genomblöt, HLR, Kenta styrde läget) är sådant Jenny aldrig sett. Hon kan bara ha fått det via Matte, men Matte har hemligheten att han inte vill att någon ska veta att han skrivit till henne. Källkedjan är otydlig.
-- Bevisen visar bara att Kenta var på plats och räddade Rogge, inte att han knuffade honom. Det som skulle avgöra är Cecilias och Mattes vittnesmål, och de har motiv att tiga. Spelaren har inget starkt spår som leder till 'knuffen'.
-- 'Ansvarig: Kenta' är lite hål i spelet. Han försökte rädda Rogge, det var en olycka under bråk, och Cecilia såg allt. Det finns ingen verklig vändning eller överraskning, bara ett bekräftande av det uppenbara.
-- Göran står dold med kniv i 30 minuter (23:42–00:16) utan förklaring. Det ser ut som ett påklistrat villospår som inte hänger ihop med hans nät-hemlighet. Cecilias grå diesel-Volvo och helljus saknar också funktion i bevisen.
-- Spelaren har bara Jennys och Rogges sms till fel nummer som utgångsläge. Det är oklart hur man når Cecilia, Göran och Matte, så rättvisan beror helt på hur sms-kanalerna fungerar. Det finns få självständiga vägar till sanningen.
+- Tidsmotsägelse: Rogges sms 21:47 säger att han redan står utanför Kentas stuga, men i sanningen kommer han först 21:55. Göran och Kenta bråkar dessutom samtidigt, vilket gör att Rogge inte kan stå vid stugan i de första tio minuterna.
+- Rogges motiv att sms:a Kentas gamla nummer är oklart. Han känner Kenta, är fysiskt hos honom (23:22) och borde ringa eller bara prata. Att han upprepade gånger skriver 'vem fan har numret?' och samtidigt står bredvid Kenta är konstigt.
+- Jennys sms 00:51 ('Vad har hänt med Rogge?') motsägs av att hon enligt bevisen redan fått veta av Matte att Kenta gjorde HLR på Rogge. Förklaringen (hon döljer att Matte hört av sig) är för tunn och går inte att läsa ut av sms:en.
+- 'Ansvarig: Kenta' är juridiskt och moraliskt luddigt. Det var en självförsvarsliknande knuff när Rogge tog tag i Cecilia, Kenta räddade honom och Cecilia ringde 112. Det är oklart om Rogge dör och vad spelaren ska bevisa, olycka eller skuld.
+- Rättvisan är låg. Bevisen från Rogge och Jenny visar bara att Kenta var på plats, blöt och gjorde HLR. Ingen sms-väg leder tydligt till själva knuffen (23:31). Spelaren har dessutom bara två avsändare och måste gissa Kentas roll.
+- Villospåren är svaga som mordspår. Görans nät, Cecilias förskingring och Mattes och Jennys hemlighet är alla bifigurer med klara alibin vid 23:31. De döljer saker men bidrar inte till någon verklig tvekan om vem som orsakade fallet.
+- Cecilias motiv skaver: hon reser 'för att slippa visa kontoutdraget' men åker ändå ut för att prata med Kenta. Samma kväll har hon redan fått anstånd till måndag, så brådskan är svag.
+- Matte nämns i bevisen som den som såg pickupen 'strax före tio', men enligt sanningen kommer han först 00:16. Varifrån han såg den förklaras inte.
