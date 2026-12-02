@@ -155,8 +155,8 @@ async function playerTurn(forced = false) {
       if (!hit.m.deleted) e.forward(hit.m, hit.chat, chat);
       utfall = hit.m.deleted ? 'nekad: raderat sms går inte att vidarebefordra' : 'vidarebefordrat';
     } else if (h.typ === 'spara' && id && h.namn) {
+      utfall = s.contacts[id]?.name === String(h.namn) ? 'redan sparat' : 'sparat';
       s.contacts[id] = { name: String(h.namn), color: e.char(id)?.color ?? '#6b7280' };
-      utfall = 'sparat';
     } else if (h.typ === 'peka_ut' && id && c.endings.accusable.includes(id)) {
       if (forced || s.endReached) {
         const val = !!h.val && canChoose;

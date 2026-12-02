@@ -38,7 +38,7 @@ export interface Entry {
   data?: Record<string, unknown>;
 }
 
-/** En scen: möte, samtal, sms, ensam, fynd, förhör eller polisen. Deltagare är person-id eller "polis". */
+/** En scen: möte, samtal, sms, ensam, fynd, förhör eller polisen. Deltagare är person-id eller "polis", med den som tar initiativet först. */
 export interface Scene {
   at: number;
   typ: string;
@@ -64,7 +64,7 @@ export const FICTION = 'Det här är en fiktiv värld för ett deckarspel. Perso
 /** Speltid som "D HH:MM" (fallens format). */
 export const at = (t: number) => `${Math.floor(t / 1440)} ${clock(t)}`;
 
-const VIOLENCE = `Blir det fysiskt (knuff, slag, brottning, någon faller) anger du det under "våld", med en realistisk risk (0–1) för att det slutar med livshotande skada med tanke på platsen och läget (vatten, höjd, mörker, kyla, sten, alkohol, ålder). Du avgör inte om någon dör: det avgörs av slumpen efteråt, som i verkligheten. Skriv förloppet fram till och med det fysiska ögonblicket. Annars är "våld" [].`;
+const VIOLENCE = `Blir det fysiskt (knuff, slag, brottning, någon faller) anger du det under "våld", med en realistisk risk (0–1) för att det slutar med livshotande skada med tanke på platsen och läget (vatten, höjd, mörker, kyla, sten, alkohol, ålder). Du avgör inte om någon dör: det avgörs av slumpen efteråt, som i verkligheten. Skriv förloppet fram till och med det fysiska ögonblicket, och låt "vad" beskriva handlingen och läget, inte hur det slutar. Annars är "våld" [].`;
 
 export class World {
   t: number;
@@ -94,7 +94,7 @@ export class World {
     const facts = (k: CaseCharacter['knows'] | undefined) => (k ?? []).map((x) => ({ t: parseAt(x.at), text: x.text, source: 'själv' }));
     for (const x of c.characters) {
       this.mem[x.id] = facts(x.knows);
-      this.where[x.id] = 'hemma';
+      this.where[x.id] = 'hemma hos sig';
       this.stress[x.id] = x.stress ?? 2;
       if (x.aliveUntil) this.death = { t: parseAt(x.aliveUntil), victim: x.id, how: '', responsible: null, place: '' };
     }
@@ -194,7 +194,7 @@ Fälten:
 - "minnen": per deltagare det hen nu vet, tror eller har gjort, i du-form, med vem som sa det och detaljer som tider, bilar och platser. Är polisen med får "polis" också minnen.
 - "sms": bara sms som skickas under scenen, med exakt text i avsändarens stil. Mottagaren "numret" är ${own}s gamla telefonnummer: dit går sms från den som bara har det numret till ${own}, och från den som har ett verkligt skäl att nå den som har numret nu.
 - "observerbart": det andra i närheten skulle kunna märka (ljud, ljus, bilar, rop, plask). "spår": fysiska spår som blir kvar.
-- "stress": ändring per deltagare, heltal från -1 till 2, oftast 0.
+- "stress": ändring per deltagare: -1, 0 eller 1. Oftast 0.
 Person-id: ${this.c.characters.map((x) => x.id).join(', ')}, polis.
 SVARA med JSON: {"varaktighet_minuter": <n>, "förlopp": "3–6 meningar, konkret: vem gör och säger vad", "repliker": ["Namn: ...", ...], "sms": [{"från": "<id>", "till": "<id>|numret", "text": "..."}], "minnen": {"<id>": ["..."]}, "platser_efter": {"<id>": "plats"}, "stress": {"<id>": 0}, "observerbart": ["..."], "spår": ["..."], "våld": [{"från": "<id>", "mot": "<id>", "vad": "...", "risk": <0–1>}]}`;
   }
@@ -211,11 +211,10 @@ SVARA med JSON: {"varaktighet_minuter": <n>, "förlopp": "3–6 meningar, konkre
     let note = '';
     let fallback: string | undefined;
     if ((sc.typ === 'sms' || sc.typ === 'samtal') && who.length === 2) {
-      // Den som söker en död, eller bara har ägarens gamla nummer, når inte fram.
-      const gone = who.find((x) => !this.alive(x));
-      const from = who.find((x) => x !== (gone ?? this.owner)) ?? who[0];
-      const lost = gone ?? (who.includes(this.owner) && this.onlyOld(from) ? this.owner : undefined);
-      const old = lost === this.owner && this.onlyOld(from);
+      // Den första tar initiativet. Den som söker en död, eller bara har ägarens gamla nummer, når inte fram.
+      const [from, to] = who;
+      const old = to === this.owner && this.onlyOld(from);
+      const lost = old || !this.alive(to) ? to : undefined;
       if (lost && sc.typ === 'samtal') {
         this.stats.missed++;
         this.add({ t: now, kind: 'missat', who: [from], text: `${this.name(from)} ringde ${this.name(lost)}${old ? 's gamla nummer' : ''}. Ingen svarade.`, data: { numret: old } });
@@ -287,7 +286,7 @@ SVARA med JSON: {"varaktighet_minuter": <n>, "förlopp": "3–6 meningar, konkre
       for (const f of list(facts).slice(0, 6)) this.remember(id, f, sc.typ + (others.length ? ' med ' + others.join(' och ') : ''), end);
     });
     each(r.platser_efter, (id, p) => id in this.where && (this.where[id] = String(p)));
-    each(r.stress, (id, d) => id in this.stress && (this.stress[id] = clamp(this.stress[id] + clamp(Math.round(Number(d) || 0), -1, 2), 0, 10)));
+    each(r.stress, (id, d) => id in this.stress && (this.stress[id] = clamp(this.stress[id] + clamp(Math.round(Number(d) || 0), -1, 1), 0, 10)));
     for (const m of Array.isArray(r.sms) ? r.sms : []) {
       const from = this.id(m.från);
       const to = this.id(m.till) ?? fallback;
@@ -301,7 +300,8 @@ SVARA med JSON: {"varaktighet_minuter": <n>, "förlopp": "3–6 meningar, konkre
         if (this.alive(to)) this.remember(to, `Sms från ${this.name(from)} ${clock(now)}: "${m.text}"`, 'sms', now);
       }
     }
-    if (obs.length && sc.typ !== 'sms' && sc.typ !== 'samtal') await this.witness(obs, who, now, sc.plats ?? '');
+    // Bara det som händer på en plats kan märkas av andra, inte telefonsamtal eller förhör.
+    if (obs.length && ['möte', 'ensam', 'fynd', 'efter'].includes(sc.typ)) await this.witness(obs, who, now, sc.plats ?? '');
     return { end, entry };
   }
 

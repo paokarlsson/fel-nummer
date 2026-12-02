@@ -52,7 +52,8 @@ export class Live extends World {
       const typ = act.typ === 'polisen' ? 'polisen' : act.typ === 'träffa' ? 'möte' : 'samtal';
       const b = typ === 'polisen' ? 'polis' : this.id(act.till);
       const keys = [`par:${[who, b].sort().join('+')}:${day}`, `person:${who}:${day}`, `dag:${day}`];
-      const no = !b || b === who || b === 'numret' ? 'okänd mottagare' : this.n(keys[0]) ? 'samma par i dag' : this.n(keys[1]) >= this.cfg.perPerson || this.n(keys[2]) >= this.cfg.perDay ? 'över budget' : '';
+      const queued = this.queue.some((q) => q.who.includes(who) && q.who.includes(b ?? ''));
+      const no = !b || b === who || b === 'numret' ? 'okänd mottagare' : queued || this.n(keys[0]) ? 'samma par i dag' : this.n(keys[1]) >= this.cfg.perPerson || this.n(keys[2]) >= this.cfg.perDay ? 'över budget' : '';
       if (no) {
         this.o.log('rigg.handling.avvisad', { vem: who, ...act, orsak: no });
         continue;

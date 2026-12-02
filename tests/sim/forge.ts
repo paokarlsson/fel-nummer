@@ -41,7 +41,7 @@ Regler:
 - Ingen läser tankar: personerna vet bara det som står i deras eget minne.
 - Låt det vara vardagligt och trovärdigt. Inga seriemördare, inga planerade avrättningar. Döden kommer ur ett gräl, en knuff, panik.
 Läge just nu: ${phase}
-SVARA med JSON: {"platser": {"<id>": "<plats>"}, "scener": [{"om_minuter": <0–180>, "typ": "...", "deltagare": ["<id>", ...], "plats": "...", "upplägg": "vad som leder fram till scenen och vad personerna vill, inte hur det slutar"}], "nästa_steg_minuter": <30–240>, "anteckning": "kort, din bedömning av läget"}`;
+SVARA med JSON: {"platser": {"<id>": "<plats>"}, "scener": [{"om_minuter": <0–180>, "typ": "...", "deltagare": ["<id som tar initiativet>", "<id>", ...], "plats": "...", "upplägg": "vad som leder fram till scenen och vad personerna vill, inte hur det slutar"}], "nästa_steg_minuter": <30–240>, "anteckning": "kort, din bedömning av läget"}`;
   const prompt = [
     `Värld: ${c.world}`,
     `Nu: ${w.stamp()} (${at(w.t)}).`,

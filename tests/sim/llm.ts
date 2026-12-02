@@ -117,6 +117,7 @@ export function render(evs: Ev[], c: { startDay: string; characters: { id: strin
         return `\n> 🔒 ${st(x.t)} **${x.data?.typ ?? x.kind}: ${x.who.map(nm).join(', ')}**${x.place ? ` @${x.place}` : ''}${x.data?.upplägg ? ` (${x.data.upplägg})` : ''}\n>\n> ${[x.text, ...list(x.data?.repliker)].join('  \n> ')}\n`;
       if (x.type === 'värld') return x.kind === 'plan' ? `\n_${st(x.t)} spelledaren: ${x.text}_\n` : `  - 🔒 ${st(x.t)} _${x.kind} (${x.who.map(nm).join(', ')}): ${x.text}_`;
       if (x.type === 'utpekad' || x.type === 'resultat') return `\n## ${x.type}\n\`\`\`json\n${JSON.stringify({ ...x, wall: undefined }, null, 1)}\n\`\`\`\n`;
+      if (x.type === 'spelare.handling' && /^(skickat|redan)/.test(x.utfall)) return '';
       if (/^(rigg|spelare)\./.test(x.type) || /^motor\.(abstain|guard|error)/.test(x.type)) return `  - ⚙️ ${st(x.t)} _${x.type}: ${brief(x)}_`;
       return '';
     })
