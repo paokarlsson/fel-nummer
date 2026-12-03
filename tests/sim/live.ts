@@ -52,7 +52,8 @@ export class Live extends World {
       const typ = act.typ === 'polisen' ? 'polisen' : act.typ === 'träffa' ? 'möte' : 'samtal';
       const b = typ === 'polisen' ? 'polis' : this.id(act.till);
       const keys = [`par:${[who, b].sort().join('+')}:${day}`, `person:${who}:${day}`, `dag:${day}`];
-      const queued = this.queue.some((q) => q.who.includes(who) && q.who.includes(b ?? ''));
+      // Polisens egna förhör står i kön från början och hindrar ingen från att ringa dit själv.
+      const queued = this.queue.some((q) => q.typ === typ && q.who.includes(who) && q.who.includes(b ?? ''));
       // Samma par pratar en gång per dag. Polisen kan man ringa igen, inom sin egen kvot.
       const no = !b || b === who || b === 'numret' ? 'okänd mottagare' : queued ? 'redan planerat' : b !== 'polis' && this.n(keys[0]) ? 'samma par i dag' : this.n(keys[1]) >= this.cfg.perPerson || this.n(keys[2]) >= this.cfg.perDay ? 'över budget' : '';
       if (no) {
