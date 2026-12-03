@@ -42,7 +42,7 @@ export function startView(
     h(
       'main',
       { class: 'page start' },
-      h('div', { class: 'brand' }, h('h1', { text: 'Fel nummer' }), h('p', { class: 'muted', text: 'Ett deckaräventyr i sms.' })),
+      h('div', { class: 'brand' }, h('h1', { text: 'Fel nummer' })),
       ...cards,
       errors.length ? h('p', { class: 'error', text: `Kunde inte läsa alla fall: ${errors.join(' | ')}` }) : null,
       h('button', { type: 'button', class: 'btn ghost', text: 'Inställningar', onclick: on.settings }),
