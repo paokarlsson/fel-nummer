@@ -178,7 +178,8 @@ it(
       reviews.push({ varv: key, persona, tag, resultat: result, mätvärden: numbers, kontroller: findings, kritik: crit });
     }
     const brief = reviews.map((r) => ({ varv: r.varv, resultat: r.resultat, mätvärden: r.mätvärden, kontroller: (r.kontroller as Finding[]).map((x) => ({ ...x, exempel: x.exempel.slice(0, 2) })), kritik: r.kritik }));
-    const sum = await llm.ask<Record<string, unknown>>('kritiker', ROUND_SYSTEM, JSON.stringify(brief)).catch((e) => ({ läge: String(e).slice(0, 800) }));
+    // Går sammanfattningen inte att göra får FEEDBACK.md stå kvar som den är.
+    const sum = await llm.ask<Record<string, unknown>>('kritiker', ROUND_SYSTEM, JSON.stringify(brief));
     const md = roundMd(reviews, sum, results);
     writeFileSync(`${OUT}/omgang.md`, md);
     writeFileSync(`${OUT}/omgang.json`, JSON.stringify({ reviews, sammanfattning: sum }, null, 2));
@@ -195,7 +196,7 @@ function roundMd(reviews: Record<string, any>[], sum: Record<string, any>, resul
     const x = r.resultat ?? {};
     const b = r.kritik?.betyg ?? {};
     const calls = r.mätvärden?.anrop?.totalt ?? '-';
-    return `| ${r.persona} | ${x.accused ?? '-'} ${x.right ? (x.strong ? '✓' : '✓ (svagt)') : '✗'} | ${x.at ?? '-'} | ${x.minutes ?? '-'} | ${calls} | ${(x.evidence ?? []).length} | ${(x.clues ?? []).length}/${x.cluesTotal ?? '?'} | ${(x.earlyTips ?? []).length} | ${b.spänning ?? '-'}/${b.rättvisa ?? '-'}/${b.realism ?? '-'}/${b.tempo ?? '-'} |`;
+    return `| ${r.persona} | ${x.aborted ? 'avbrutet' : `${x.accused ?? '-'} ${x.right ? (x.strong ? '✓' : '✓ (svagt)') : '✗'}`} | ${x.at ?? '-'} | ${x.minutes ?? '-'} | ${calls} | ${(x.evidence ?? []).length} | ${(x.clues ?? []).length}/${x.cluesTotal ?? '?'} | ${(x.earlyTips ?? []).length} | ${b.spänning ?? '-'}/${b.rättvisa ?? '-'}/${b.realism ?? '-'}/${b.tempo ?? '-'} |`;
   });
   return [
     `## Omgång ${date} (${[title, tags].filter(Boolean).join(', ')})`,

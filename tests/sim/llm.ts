@@ -70,7 +70,8 @@ export type Ask = <T>(role: string, system: string, prompt: string) => Promise<T
 /** Modellanrop per roll. Varje anrop loggas med prompt och svar; systemprompter sparas en gång per innehåll. */
 export function caller(models: Record<string, string>, log: Log) {
   const seen = new Set<string>();
-  const stats = { calls: 0 };
+  /** down: misslyckade anrop i rad. Många i rad betyder att modellen inte går att nå (t.ex. en användningsgräns). */
+  const stats = { calls: 0, down: 0 };
   const raw = async (role: string, system: string, prompt: string, meta: Record<string, unknown> = {}) => {
     const hash = createHash('sha1').update(system).digest('hex').slice(0, 10);
     if (!seen.has(hash)) log('systemprompt', { hash, text: system });
@@ -80,9 +81,11 @@ export function caller(models: Record<string, string>, log: Log) {
     const modell = models[role] ?? 'sonnet';
     try {
       const r = await cli(modell, system, prompt);
+      stats.down = 0;
       log('llm', { roll: role, modell, system: hash, prompt, svar: r.text, ms: Date.now() - t0, in: r.input, ut: r.output, ...meta });
       return r;
     } catch (err) {
+      stats.down++;
       log('llm.fel', { roll: role, fel: String(err).slice(0, 300), ms: Date.now() - t0, ...meta });
       throw err;
     }

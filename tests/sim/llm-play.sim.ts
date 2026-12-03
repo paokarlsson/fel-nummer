@@ -175,7 +175,9 @@ it(
     let seen = 0;
     let quiet = 0;
     const started = Date.now();
-    while (!s.ended && s.t < STOP) {
+    // Svarar modellen inte alls längre avbryts varvet: det är inget spelresultat.
+    const lost = () => llm.stats.down >= 5;
+    while (!s.ended && s.t < STOP && !lost()) {
       await e.idle();
       if (live?.queue.some((x) => x.at <= s.t)) {
         await live.runDue(s.t);
@@ -198,7 +200,7 @@ it(
       }
     }
     flush();
-    if (!s.ended && s.t < STOP) await playerTurn(true);
+    if (!s.ended && s.t < STOP && !lost()) await playerTurn(true);
     flush();
     const clues = cluesReached();
     const result = {
@@ -206,6 +208,7 @@ it(
       tag: KEY.slice(PERSONA.length + 1),
       case: c.id,
       config: RIG ? CFG : null,
+      aborted: lost(),
       earlyTips,
       accused: s.ended?.accused,
       right: s.ended?.right,
