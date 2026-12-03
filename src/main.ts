@@ -12,7 +12,7 @@ import { settingsSheet } from './ui/settings';
 import { endingView } from './ui/ending';
 import { debugSheet } from './ui/debug';
 import { toast, dismissToast, clearToasts } from './ui/sheet';
-import { applyTheme } from './ui/theme';
+import { applyTheme, syncThemeColor } from './ui/theme';
 import { registerPwa } from './pwa/register';
 import { notifySms } from './pwa/notify';
 import { h } from './ui/dom';
@@ -134,6 +134,8 @@ function showEnding() {
 
 async function boot() {
   applyTheme(loadSettings().theme);
+  // Varje vy ersätter barnen i #root. Då kan listens färg följa med när man går till eller från startsidan.
+  new MutationObserver(syncThemeColor).observe(root, { childList: true });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(loadSettings().theme));
   registerPwa();
   try {

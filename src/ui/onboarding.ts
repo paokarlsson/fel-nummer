@@ -3,7 +3,7 @@ import type { CaseFile } from '../engine/types';
 import { AnthropicProvider } from '../llm/anthropic';
 import { LlmError } from '../llm/provider';
 import { keyRemembered, loadKey, saveKey } from '../storage/settings';
-import { clear, h } from './dom';
+import { clear, h, icon, iconButton } from './dom';
 
 export function startView(
   root: HTMLElement,
@@ -13,40 +13,49 @@ export function startView(
   on: { play: (c: CaseFile, fresh: boolean) => void; settings: () => void },
 ) {
   clear(root);
-  const cards = cases.map((c) =>
+  // Startsidan är en låsskärm: datumet, namnet där klockan brukar stå och varje fall som en avisering.
+  const today = new Intl.DateTimeFormat('sv-SE', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+  const notes = cases.map((c) =>
     h(
       'article',
-      { class: 'case-card' },
-      h('h2', { text: c.title }),
+      { class: 'notif' },
+      h('img', { class: 'notif-icon', src: 'icons/icon.svg', alt: '', width: 38, height: 38 }),
+      h('div', { class: 'notif-head' }, h('h2', { text: c.title }), h('span', { class: 'notif-time', text: 'nu' })),
       h('p', { text: c.teaser }),
       h(
         'div',
-        { class: 'row-inline' },
+        { class: 'notif-actions' },
         saved[c.id] ? h('button', { type: 'button', class: 'btn primary', text: 'Fortsätt', onclick: () => on.play(c, false) }) : null,
-        h(
-          'button',
-          {
-            type: 'button',
-            class: saved[c.id] ? 'btn' : 'btn primary',
-            text: 'Nytt spel',
-            onclick: () => {
-              if (saved[c.id] && !confirm('Börja om? Det sparade spelet skrivs över.')) return;
-              on.play(c, true);
-            },
+        h('button', {
+          type: 'button',
+          class: saved[c.id] ? 'btn' : 'btn primary',
+          text: 'Nytt spel',
+          onclick: () => {
+            if (saved[c.id] && !confirm('Börja om? Det sparade spelet skrivs över.')) return;
+            on.play(c, true);
           },
-        ),
+        }),
       ),
     ),
   );
   root.append(
     h(
       'main',
-      { class: 'page start' },
-      h('div', { class: 'brand' }, h('h1', { text: 'Fel nummer' })),
-      ...cards,
-      errors.length ? h('p', { class: 'error', text: `Kunde inte läsa alla fall: ${errors.join(' | ')}` }) : null,
-      h('button', { type: 'button', class: 'btn ghost', text: 'Inställningar', onclick: on.settings }),
-      h('p', { class: 'muted small', text: `Version ${__APP_VERSION__}` }),
+      { class: 'lock' },
+      h(
+        'header',
+        { class: 'lock-top' },
+        icon('lock', 18),
+        h('p', { class: 'lock-date', text: today }),
+        h('h1', { text: 'Fel nummer' }),
+      ),
+      h('section', { class: 'lock-notes', 'aria-label': 'Fall' }, ...notes, errors.length ? h('p', { class: 'error', text: `Kunde inte läsa alla fall: ${errors.join(' | ')}` }) : null),
+      h(
+        'footer',
+        { class: 'lock-bottom' },
+        h('span', { class: 'lock-version', text: `Version ${__APP_VERSION__}` }),
+        iconButton('gear', 'Inställningar', on.settings, 'lock-btn'),
+      ),
     ),
   );
 }
