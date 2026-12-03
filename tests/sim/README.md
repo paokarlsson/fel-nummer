@@ -1,15 +1,15 @@
 # Riggen
 
-Allt här körs med riktiga modeller via `claude -p` och checkas inte in som resultat, bara som sammanfattningar.
+Allt här körs med riktiga modeller via `claude -p`. Genererade fall och loggar checkas inte in, bara sammanfattningen av den senaste omgången.
 
 | Fil | Gör |
 |---|---|
 | `world.ts` | Världsmotorn. Personer möts, ringer, sms:ar och minns i det dolda. En scenmodell spelar varje person från hens eget kort och minne, vittnen avgörs av var folk är, och slumpen avgör om våld blir dödligt. Sms till det gamla numret hamnar hos spelaren. |
-| `forge.ts`, `forge.sim.ts` | Fallgeneratorn. En spelledare väljer scener i världsmotorn tills någon har dött och hittats. Världen fryses till sanning och kompileras till ett fall (`case.json`). Ett bevis godkänns bara om det går att nå i telefonen. |
+| `forge.ts`, `forge.sim.ts` | Fallgeneratorn. Rollistan (`cast-lottogang.json`) är ett befintligt fall utan sitt mord. En spelledare väljer scener i världsmotorn tills någon har dött och hittats. Världen fryses till sanning och kompileras till ett fall (`case.json`). Ett bevis godkänns bara om det går att nå i telefonen. |
 | `live.ts`, `llm-play.sim.ts` | Speltest. Samma världsmotor lever vidare medan en AI-spelare spelar fallet: personernas egna handlingar och polisen ger scenerna, och det de får veta kan de skriva om. |
-| `review.sim.ts` | Granskar en omgång speltest och lägger en sammanfattning i `FEEDBACK.md`. |
+| `review.sim.ts` | Granskar en omgång speltest. Sammanfattningen av den senaste omgången står i `FEEDBACK.md`. |
 | `llm.ts` | Modellanrop, JSON-svar med omförsök, händelseloggen (`events-*.jsonl`) och den läsbara loggen som räknas fram ur den. |
-| `pace.sim.ts`, `play.mjs` | Tempomätning utan modeller, och ett skriptat speltest i Chromium. |
+| `pace.sim.ts` | Tempomätning utan modeller (`npm run pace`). |
 
 ```sh
 # Simulera fram fall (4 världar parallellt, cirka 45 min). Bästa fallet hamnar i <mapp>/basta/case.json

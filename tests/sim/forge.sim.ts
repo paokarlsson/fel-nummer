@@ -7,12 +7,12 @@ import { it } from 'vitest';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { caller, openLog, readLog, render } from './llm';
 import { World } from './world';
-import { simulate, compile, check, type Cast, type Check } from './forge';
+import { simulate, compile, check, loadCast, type Check } from './forge';
 
 const OUT = process.env.OUT ?? 'test-results/forge';
 const WORLDS = Number(process.env.WORLDS ?? 3);
 const RECOMPILE = process.env.RECOMPILE === '1';
-const cast = JSON.parse(readFileSync(process.env.CAST ?? 'tests/sim/forge/cast-lottogang.json', 'utf8')) as Cast;
+const cast = loadCast(process.env.CAST ?? 'tests/sim/cast-lottogang.json');
 const MODELS = { spelledare: process.env.DIRECTOR_MODEL ?? 'sonnet', scen: process.env.SCENE_MODEL ?? 'sonnet', vittne: process.env.WITNESS_MODEL ?? 'sonnet', kompilator: process.env.COMPILER_MODEL ?? 'sonnet', kritiker: process.env.CRITIC_MODEL ?? 'sonnet' };
 
 async function one(n: number) {

@@ -27,7 +27,6 @@ npm run build      # bygger till dist/
 npm run e2e        # röktest i Chromium: spelar igenom Lottogänget i demoläge (kräver bygget)
 npm run icons      # ritar om PNG-ikonerna från public/icons/icon.svg
 npm run pace       # mäter hur lång tid ett fall tar per tempo (simulerad klocka)
-node tests/sim/play.mjs <mapp> [speed] [nummer]   # speltest i Chromium: en skriptad spelare spelar demon och pekar ut numret
 ```
 
 Push till `main` bygger och publicerar till GitHub Pages (`.github/workflows/deploy.yml`). I repots inställningar ska Pages-källan vara **GitHub Actions**.

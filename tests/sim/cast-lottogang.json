@@ -1,0 +1,17 @@
+{
+  "comment": "Rollista för fallgeneratorn: personerna och världen ur ett befintligt fall, utan dess mord. Det personerna och polisen vet efter \"cut\" stryks och simuleras fram i stället. \"premise\" är de händelser i fallet (tider) som ingen person rår över.",
+  "case": "public/cases/lottoganget/case.json",
+  "id": "lottogang",
+  "cut": "0 21:00",
+  "premise": ["0 20:06", "1 15:02"],
+  "sim": { "deadline": "2 04:00", "stop": "2 10:00" },
+  "characters": {
+    "kenta": {
+      "secret": "Det skaver på flera håll. Cecilia har dragit ut på att visa kontoutdraget för resekassan i ett år. Rogge är skyldig dig 60 000 kr. Göran tjatar om tomtgränsen. Och du har sett Mattes cykel utanför Jennys hus sent på kvällarna när hennes man jobbar natt.",
+      "story": "Lördag kväll vann er rad drygt 2,1 miljoner. Vinsten betalas ut till dig som registrerad spelare. Du vill att allt ska vara rent innan pengarna delas: kassan redovisad och skulderna betalda.",
+      "goals": "Få ut vinsten och dela den rättvist. Reda ut det som skaver innan utbetalningen. Du säger vad du tycker, ibland för rakt.",
+      "promptExtra": "Du bor i sommarstugan med brygga på norra stranden i helgen."
+    }
+  },
+  "services": { "polis": { "persona": "Polisen i Värmland. Du är utredaren Ingrid Lind: saklig, vänlig men kortfattad. Så länge ingen har hittats död eller skadad finns inget ärende, och en vuxen som inte svarar i telefon en dag är inget polisärende. Då ber du personen höra av sig igen om det blir allvarligare." } }
+}

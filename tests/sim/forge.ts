@@ -2,6 +2,7 @@
 // scener tills någon har dött och hittats, eller tiden är ute. Det som hände fryses till sanning och
 // kompileras till ett spelbart fall (samma format som case.json). Vem som dör, vem som är ansvarig, vem
 // som såg vad och vilka sms som hamnar hos spelaren (de som gick till det gamla numret) kommer ur simuleringen.
+import { readFileSync } from 'node:fs';
 import type { CaseCharacter, CaseEvent, CaseFile, Evidence } from '../../src/engine/types';
 import { parseAt } from '../../src/engine/time';
 import { validateCase } from '../../src/engine/validate';
@@ -17,6 +18,20 @@ export interface Cast extends Setting {
   premiseEvents: CaseEvent[];
   /** deadline: har ingen dött då förkastas världen. stop: då slutar simuleringen. */
   sim: { deadline: string; stop: string };
+}
+
+/** Läser en rollista: ett befintligt fall utan sitt mord. Det som någon vet efter "cut" stryks, och det filen själv anger läggs ovanpå. */
+export function loadCast(file: string): Cast {
+  const o = JSON.parse(readFileSync(file, 'utf8'));
+  const { truth: _t, endings: _e, events, ...base } = JSON.parse(readFileSync(o.case, 'utf8')) as CaseFile;
+  const early = <T extends { at: string }>(xs: T[] = []) => xs.filter((x) => parseAt(x.at) <= parseAt(o.cut));
+  return {
+    ...base,
+    ...o,
+    premiseEvents: events.filter((e) => o.premise.includes(e.at)),
+    characters: base.characters.map(({ aliveUntil: _a, later: _l, mockLines: _m, guards: _g, ...x }) => ({ ...x, knows: early(x.knows), ...o.characters[x.id] })),
+    services: base.services.map((x) => ({ ...x, knows: early(x.knows), ...o.services[x.id] })),
+  };
 }
 
 interface Plan {

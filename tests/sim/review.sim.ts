@@ -2,9 +2,9 @@
 // låter en kritiker (Claude) läsa varje varv, och skriver feedback till nästa version av riggen.
 // Allt räknas fram ur händelseloggarna (events-*.jsonl): mätvärden, kontroller och den läsbara loggen.
 // Kör: OUT=<mapp med events-*.jsonl> npx vitest run --config vitest.sim.config.ts tests/sim/review.sim.ts
-// Utdata: <OUT>/review-<persona>-<tag>.json, <OUT>/omgang.md, och en sammanfattning i tests/sim/FEEDBACK.md
+// Utdata: <OUT>/omgang.md och omgang.json, och sammanfattningen i tests/sim/FEEDBACK.md (bara den senaste omgången står där)
 import { it } from 'vitest';
-import { appendFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import type { CaseFile } from '../../src/engine/types';
 import { clock, dayIndex, minuteOfDay, shortWeekday } from '../../src/engine/time';
 import { caller, openLog, readLog, render, type Ev } from './llm';
@@ -175,28 +175,17 @@ it(
       const result = results.find((r) => r.persona === persona && r.tag === tag) ?? null;
       const { findings, numbers } = checks(evs);
       const crit = await critic(render(evs, c), numbers, findings, result, result?.config);
-      const review = { varv: key, persona, tag, resultat: result, mätvärden: numbers, kontroller: findings, kritik: crit };
-      reviews.push(review);
-      writeFileSync(`${OUT}/review-${key}.json`, JSON.stringify(review, null, 2));
+      reviews.push({ varv: key, persona, tag, resultat: result, mätvärden: numbers, kontroller: findings, kritik: crit });
     }
     const brief = reviews.map((r) => ({ varv: r.varv, resultat: r.resultat, mätvärden: r.mätvärden, kontroller: (r.kontroller as Finding[]).map((x) => ({ ...x, exempel: x.exempel.slice(0, 2) })), kritik: r.kritik }));
     const sum = await llm.ask<Record<string, unknown>>('kritiker', ROUND_SYSTEM, JSON.stringify(brief)).catch((e) => ({ läge: String(e).slice(0, 800) }));
     const md = roundMd(reviews, sum, results);
     writeFileSync(`${OUT}/omgang.md`, md);
     writeFileSync(`${OUT}/omgang.json`, JSON.stringify({ reviews, sammanfattning: sum }, null, 2));
-    if (!existsSync(FEEDBACK)) writeFileSync(FEEDBACK, FEEDBACK_HEAD);
-    appendFileSync(FEEDBACK, md + '\n');
+    writeFileSync(FEEDBACK, `# Feedback från senaste speltestet\n\nSkrivs av \`tests/sim/review.sim.ts\`. Läs den innan du ändrar riggen, motorn eller fallet. Fullständiga loggar ligger i omgångens mapp och checkas inte in.\n\n${md}`);
   },
   60 * 60 * 1000,
 );
-
-const FEEDBACK_HEAD = `# Feedback från speltesten
-
-Varje omgång speltest (\`tests/sim/llm-play.sim.ts\`) granskas av \`tests/sim/review.sim.ts\`, och sammanfattningen läggs till här.
-Läs den senaste omgången innan du ändrar riggen (\`tests/sim/world.ts\`, \`tests/sim/live.ts\`, \`tests/sim/rig.config.json\`), motorn eller fallet.
-Fullständiga loggar (alla AI-anrop med prompt och svar) ligger i omgångens mapp och checkas inte in.
-
-`;
 
 function roundMd(reviews: Record<string, any>[], sum: Record<string, any>, results: any[]): string {
   const date = new Date().toISOString().slice(0, 10);
