@@ -8,9 +8,9 @@ import { seeded } from '../src/engine/rng';
 import { isAwake, nextWake, parseAt, clock, weekday } from '../src/engine/time';
 import { MockProvider } from '../src/llm/mock';
 import { parseAgentReply, splitSms, violatedGuard, cleanText } from '../src/engine/guards';
-import { groupScores, pickGroupTurns, mentions } from '../src/engine/turns';
+import { groupScores, pickGroupTurns, pickInitiative, mentions } from '../src/engine/turns';
 import { validateCase } from '../src/engine/validate';
-import { buildPrompt } from '../src/engine/prompt';
+import { buildPrompt, buildSystem } from '../src/engine/prompt';
 import { LlmError, type LlmProvider } from '../src/llm/provider';
 
 const casesDir = 'public/cases';
@@ -252,5 +252,208 @@ describe('fallen', () => {
     expect(errs.join('\n')).toMatch(/culprit/);
     expect(errs.join('\n')).toMatch(/okänd avsändare/);
     expect(errs.join('\n')).toMatch(/end/);
+  });
+});
+
+describe('demoläget', () => {
+  it('låter en person förstå att numret har bytt ägare när spelaren säger det', async () => {
+    const { e, s } = engine();
+    e.skip();
+    await e.idle();
+    e.playerSend('rogge', 'Hej, jag har fått ett nytt nummer. Jag är inte Kenta.');
+    await e.idle();
+    expect(s.agents.rogge.revealed).toBe(true);
+    expect(s.agents.goran.revealed).toBe(false);
+  });
+});
+
+describe('senare faser', () => {
+  it('personerna vet inte om framtiden i förväg', () => {
+    const cecilia = lotto.characters.find((c) => c.id === 'cecilia')!;
+    const goran = lotto.characters.find((c) => c.id === 'goran')!;
+    expect(buildSystem(lotto, cecilia, parseAt('0 22:48'))).not.toMatch(/knuffa/);
+    expect(buildSystem(lotto, cecilia, parseAt('2 09:00'))).toMatch(/knuffa/);
+    expect(buildSystem(lotto, goran, parseAt('0 21:34'))).not.toMatch(/plask/);
+    expect(buildSystem(lotto, goran, parseAt('3 09:00'))).toMatch(/plask/);
+  });
+  it('inga grundfält nämner söndag natt', () => {
+    for (const ch of lotto.characters) {
+      const base = [ch.secret, ch.cover, ch.story, ch.goals].join(' ');
+      expect(base, ch.id).not.toMatch(/söndag (natt|kväll)|plask|knuffa/i);
+    }
+  });
+});
+
+describe('samtalstakt', () => {
+  it('svarar högst fem gånger i timmen och tar resten efter nästa hopp', async () => {
+    const always: LlmProvider = {
+      id: 'always',
+      complete: async () => ({ text: JSON.stringify({ text: 'ja', kanal: 'privat', stress: 0, radera: false, forstar: false }) }),
+      validateKey: async () => true,
+    };
+    const { e, s } = engine(lotto, { provider: always });
+    e.skip();
+    await e.idle();
+    for (let i = 0; i < 8; i++) {
+      e.playerSend('rogge', `fråga ${i}`);
+      await e.idle();
+    }
+    expect(s.agents.rogge.recent!.length).toBeLessThanOrEqual(5);
+    expect(s.agents.rogge.pending).toContain('rogge');
+    const before = s.t;
+    for (let i = 0; i < 5 && s.agents.rogge.pending.length; i++) {
+      e.jump(false);
+      await e.idle();
+    }
+    expect(s.agents.rogge.pending).not.toContain('rogge');
+    expect(s.t - before).toBeGreaterThanOrEqual(20);
+  });
+});
+
+describe('händelser med egna ord', () => {
+  it('låter en person som redan pratar med spelaren skriva själv, och hoppar över fortsättningen', async () => {
+    const said: string[] = [];
+    const llm: LlmProvider = {
+      id: 'test',
+      complete: async (req) => {
+        if (req.prompt.includes('Det här händer just nu')) said.push(req.meta!.charId);
+        return { text: JSON.stringify({ text: 'egna ord', kanal: 'privat', stress: 0, radera: false, forstar: false }) };
+      },
+      validateKey: async () => true,
+    };
+    const { e, s } = engine(lotto, { provider: llm });
+    while (s.t < parseAt('1 14:31')) {
+      e.skip();
+      await e.idle();
+    }
+    e.playerSend('matte', 'hej, det här är inte kenta längre');
+    await e.idle();
+    while (s.t < parseAt('1 23:30')) {
+      e.skip();
+      await e.idle();
+    }
+    const texts = s.chats.matte.map((m) => m.text);
+    expect(said).toContain('matte');
+    expect(texts).not.toContain('stod en grå bil vid grinden. släckt');
+    expect(texts).not.toContain('du är väl i stan?');
+  });
+});
+
+describe('stress', () => {
+  it('sjunker över natten men inte under grundnivån', () => {
+    const { e, s } = engine();
+    s.agents.rogge.stress = 9;
+    s.agents.matte.stress = 1;
+    s.t = parseAt('0 23:50');
+    s.eventIdx = e.events.findIndex((ev) => parseAt(ev.at) > parseAt('1 08:00'));
+    e.jump(false);
+    while (s.t < parseAt('1 07:00')) e.jump(false);
+    expect(s.agents.rogge.stress).toBe(7);
+    expect(s.agents.matte.stress).toBe(1);
+  });
+});
+
+describe('tjat', () => {
+  it('den som har skrivit två gånger utan svar tar inget initiativ', () => {
+    const s = newGame(lotto);
+    s.t = parseAt('1 12:00');
+    s.chats.rogge = [
+      { id: 1, t: s.t, from: 'rogge', text: 'svara!!' },
+      { id: 2, t: s.t, from: 'rogge', text: 'hallå??' },
+    ];
+    for (let i = 0; i < 50; i++) expect(pickInitiative(lotto, s, seeded(i))).toBeUndefined();
+    s.chats.rogge.push({ id: 3, t: s.t, from: 'player', text: 'ja?' });
+    expect([...Array(50)].some((_, i) => pickInitiative(lotto, s, seeded(i)) === 'rogge')).toBe(true);
+  });
+  it('en tjänst svarar en gång på flera sms i rad', async () => {
+    const { e, s } = engine();
+    e.playerSend('polis', 'ett');
+    e.playerSend('polis', 'två');
+    e.playerSend('polis', 'tre');
+    await e.idle();
+    expect(s.chats.polis.filter((m) => m.from === 'polis')).toHaveLength(1);
+  });
+});
+
+describe('telefonbok', () => {
+  it('den som inte vet att Kenta har bytt nummer har bara det gamla', () => {
+    const jenny = lotto.characters.find((c) => c.id === 'jenny')!;
+    const cecilia = lotto.characters.find((c) => c.id === 'cecilia')!;
+    const kenta = lotto.characters.find((c) => c.id === 'kenta')!;
+    expect(buildSystem(lotto, jenny, 0)).not.toContain(kenta.number);
+    expect(buildSystem(lotto, jenny, 0)).toContain(lotto.player.number);
+    expect(buildSystem(lotto, cecilia, 0)).toContain(kenta.number);
+  });
+});
+
+describe('tips och bevis', () => {
+  it('ett tips före slutet går till polisen och avslutar inte spelet', async () => {
+    const { e, s } = engine();
+    e.tip('rogge');
+    await e.idle();
+    expect(s.ended).toBeUndefined();
+    expect(s.tips).toHaveLength(1);
+    expect(s.chats.polis.some((m) => m.from === 'player' && /Roger/.test(m.text ?? ''))).toBe(true);
+    expect(s.chats.polis.some((m) => m.from === 'polis')).toBe(true);
+  });
+  it('rätt person utan bevis räcker inte, med bevis räcker det', () => {
+    const a = engine();
+    expect(a.e.accuse('cecilia')).toMatchObject({ right: true, strong: false, evidence: [] });
+    const b = engine();
+    b.s.chats.matte = [{ id: 1, t: 0, from: 'matte', text: 'stod en grå bil vid grinden. släckt' }];
+    b.e.forward(b.s.chats.matte[0], 'matte', 'polis');
+    b.e.playerSend('polis', 'Cecilia skrev förlåt mitt i natten och raderade det.');
+    const r = b.e.accuse('cecilia');
+    expect(r.evidence).toEqual(['bil', 'forlat']);
+    expect(r.strong).toBe(true);
+  });
+  it('polisen svarar själv när den har en persona, och färdigt i demoläget', async () => {
+    const llm: LlmProvider = {
+      id: 'test',
+      complete: async (req) => ({ text: JSON.stringify({ text: req.meta?.charId === 'polis' ? 'Vi tittar på det.' : null }) }),
+      validateKey: async () => true,
+    };
+    const { e, s } = engine(lotto, { provider: llm });
+    e.playerSend('polis', 'hej');
+    await e.idle();
+    expect(s.chats.polis.at(-1)?.text).toBe('Vi tittar på det.');
+    const demo = engine();
+    demo.e.playerSend('polis', 'hej');
+    await demo.e.idle();
+    expect(lotto.services.find((x) => x.id === 'polis')!.replies).toContain(demo.s.chats.polis.at(-1)?.text);
+  });
+  it('med endOnEvidence avslutar polisen så snart bevisen räcker', async () => {
+    const c2 = structuredClone(lotto);
+    c2.endings.endOnEvidence = 'Det räcker. Vem tror du?';
+    const { e, s } = engine(c2);
+    s.chats.matte = [{ id: 1, t: 0, from: 'matte', text: 'stod en grå bil vid grinden. släckt' }];
+    e.forward(s.chats.matte[0], 'matte', 'polis');
+    await e.idle();
+    expect(s.endReached).toBeFalsy();
+    // Före fyndet finns inget ärende: då räcker inga bevis.
+    e.playerSend('polis', 'Cecilia skrev förlåt mitt i natten och raderade det.');
+    await e.idle();
+    expect(s.endReached).toBeFalsy();
+    s.t = parseAt(c2.truth.found!);
+    e.playerSend('polis', 'Cecilia skrev förlåt och ville att jag skulle radera allt.');
+    await e.idle();
+    expect(s.endReached).toBe(true);
+    expect(s.chats.polis.at(-1)?.text).toBe('Det räcker. Vem tror du?');
+  });
+  it('samma tips igen inom en timme skickas inte, och upprepningar kostar inget anrop', async () => {
+    let calls = 0;
+    const llm: LlmProvider = {
+      id: 'test',
+      complete: async (req) => (req.meta?.charId === 'polis' && calls++, { text: JSON.stringify({ text: 'Vi tittar på det.' }) }),
+      validateKey: async () => true,
+    };
+    const { e, s } = engine(lotto, { provider: llm });
+    expect(e.tip('rogge')).toBe(true);
+    await e.idle();
+    expect(e.tip('rogge')).toBe(false);
+    e.playerSend('polis', s.chats.polis.find((m) => m.from === 'player')!.text!);
+    await e.idle();
+    expect(calls).toBe(1);
+    expect(s.chats.polis.at(-1)?.text).toMatch(/Noterat/);
   });
 });

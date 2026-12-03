@@ -63,6 +63,7 @@ export class Game {
       model: () => this.settings.model,
       rng: Math.random,
       sleep: (ms) => new Promise((r) => setTimeout(r, ms / SPEED)),
+      now: () => Date.now() * SPEED,
       tempo: () => this.settings.tempo,
       callLimit: () => (this.demo ? 0 : this.settings.callLimit),
       onChange: () => this.changed(),
@@ -99,7 +100,7 @@ export class Game {
     this.timer = setInterval(() => {
       // Klockan hoppar bara när appen syns och spelaren inte skriver.
       if (document.visibilityState !== 'visible') {
-        this.engine.lastActivity = Date.now();
+        this.engine.touch();
         return;
       }
       this.engine.tick(Date.now() < this.playerTypingUntil);
@@ -125,7 +126,7 @@ export class Game {
 
   setPaused(p: boolean) {
     this.state.paused = p;
-    this.engine.lastActivity = Date.now();
+    this.engine.touch();
     this.changed();
   }
 }

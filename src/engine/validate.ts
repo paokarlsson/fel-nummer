@@ -47,6 +47,9 @@ export function validateCase(c: CaseFile): string[] {
     req(Array.isArray(ch.aliases), `${ch.id}: "aliases" måste vara en lista`);
     req(Array.isArray(ch.knows), `${ch.id}: "knows" måste vara en lista`);
     for (const k of ch.knows ?? []) time(k.at, `${ch.id}.knows`);
+    for (const id of Object.keys(ch.phoneBook ?? {})) req(c.characters.some((x) => x.id === id), `${ch.id}.phoneBook: okänd person "${id}"`);
+    for (const l of ch.later ?? []) time(l.at, `${ch.id}.later`);
+    for (const l of ch.mockLines ?? []) if (typeof l !== 'string') time(l.from, `${ch.id}.mockLines`);
     try {
       parseClock(ch.schedule.wake);
       parseClock(ch.schedule.sleep);
@@ -69,6 +72,7 @@ export function validateCase(c: CaseFile): string[] {
     unique(sv.id, 'tjänst');
     num(sv.number, sv.id);
     req(sv.name, `${sv.id}: saknar "name"`);
+    for (const k of sv.knows ?? []) time(k.at, `${sv.id}.knows`);
   }
 
   const senders = new Set([...c.characters.map((x) => x.id), ...(c.services ?? []).map((x) => x.id)]);
@@ -97,6 +101,16 @@ export function validateCase(c: CaseFile): string[] {
     req(e.accusable?.includes(e.culprit), 'endings.culprit måste finnas bland accusable');
     req(e.right && e.wrong, 'endings saknar "right" eller "wrong"');
     for (const ch of e.choices ?? []) time(ch.availableFrom, `endings.choices.${ch.id}`);
+    if (e.tipTo) req(c.services.some((sv) => sv.id === e.tipTo), `endings.tipTo: okänd tjänst "${e.tipTo}"`);
+    for (const x of e.evidence ?? []) {
+      if (x.from) req(senders.has(x.from), `endings.evidence.${x.id}: okänd avsändare "${x.from}"`);
+      try {
+        new RegExp(x.pattern, 'i');
+      } catch {
+        req(false, `endings.evidence.${x.id}: ogiltigt mönster`);
+      }
+    }
+    req((e.minEvidence ?? 0) <= (e.evidence?.length ?? 0), 'endings.minEvidence är större än antalet bevis');
   }
   req(c.truth && Array.isArray(c.truth.timeline), 'Saknar "truth.timeline"');
   return errors;

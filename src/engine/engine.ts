@@ -3,22 +3,25 @@ import type { CaseEvent, CaseFile, CaseCharacter, ChatId, CharId } from './types
 import type { GameState, LogEntry, Message, EndingResult } from './state';
 import { parseAt, nextWake, isAwake, dayIndex } from './time';
 import { between, type Rng } from './rng';
-import { buildPrompt, buildSystem, REPLY_SCHEMA, type Situation } from './prompt';
-import { cleanText, parseAgentReply, splitSms, violatedGuard } from './guards';
+import { buildPrompt, buildServicePrompt, buildServiceSystem, buildSystem, REPLY_SCHEMA, REPLY_SCHEMA_WITH_ACTIONS, type Situation } from './prompt';
+import { cleanText, parseAgentReply, splitSms, violatedGuard, type AgentAction } from './guards';
 import { canAct, groupScores, isAlive, pickGroupTurns, pickInitiative, MAX_DEPTH } from './turns';
 import { LlmError, type LlmProvider } from '../llm/provider';
 
 export type Tempo = 'lugnt' | 'normalt' | 'snabbt';
 export const TEMPO: Record<Tempo, { factor: number; silence: number }> = {
-  lugnt: { factor: 1, silence: 50 },
-  normalt: { factor: 0.75, silence: 40 },
-  snabbt: { factor: 0.5, silence: 30 },
+  lugnt: { factor: 0.9, silence: 40 },
+  normalt: { factor: 0.7, silence: 28 },
+  snabbt: { factor: 0.5, silence: 18 },
 };
 
 type Job =
   | { kind: 'event'; ev: CaseEvent }
-  | { kind: 'turn'; who: CharId; situation: Situation; chat: ChatId; depth: number }
+  | { kind: 'turn'; who: CharId; situation: Situation; chat: ChatId; depth: number; nudge?: string }
   | { kind: 'service'; id: string; text: string };
+
+/** Högst så här många turer per person och spelad timme. Sedan svarar hen efter nästa hopp. */
+export const TURNS_PER_HOUR = 5;
 
 export type EngineNotice = 'auth' | 'rate' | 'rate-ok' | 'budget' | 'end';
 
@@ -34,6 +37,8 @@ export interface EngineDeps {
   onChange?: () => void;
   onIncoming?: (chat: ChatId, msg: Message) => void;
   onNotice?: (kind: EngineNotice, text?: string) => void;
+  /** Det dolda lagret: agenterna får göra saker utanför sms:en (bara i testriggen än så länge). */
+  onActions?: (who: CharId, actions: AgentAction[], situation: Situation) => void;
 }
 
 const digits = (s: string) => s.replace(/\D/g, '');
@@ -46,6 +51,10 @@ export class Engine {
   /** Vem som skriver i varje chatt just nu (visas som "skriver…"). */
   typing: Record<ChatId, CharId | undefined> = {};
   lastActivity: number;
+  /** Antal klockhopp i rad där ingenting hände. Då hoppar klockan snabbare nästa gång. */
+  private quietJumps = 0;
+  /** Personen som senast skrev en händelse med egna ord (dess fortsättningar hoppas över). */
+  private nudged: CharId | undefined;
 
   constructor(
     readonly c: CaseFile,
@@ -64,6 +73,10 @@ export class Engine {
 
   private now() {
     return this.d.now ? this.d.now() : Date.now();
+  }
+  /** Något hände (eller spelaren är upptagen): tystnaden börjar om. */
+  touch() {
+    this.lastActivity = this.now();
   }
   private get f() {
     return TEMPO[this.d.tempo()].factor;
@@ -92,6 +105,7 @@ export class Engine {
   private push(chat: ChatId, m: Omit<Message, 'id' | 't'> & { t?: number }): Message {
     const msg: Message = { id: this.s.nextId++, t: m.t ?? this.s.t, ...m };
     (this.s.chats[chat] ??= []).push(msg);
+    this.quietJumps = 0;
     if (m.from !== 'player' && m.from !== 'system') {
       this.s.unread[chat] = (this.s.unread[chat] ?? 0) + 1;
       this.d.onIncoming?.(chat, msg);
@@ -152,8 +166,20 @@ export class Engine {
   private afterPlayerMessage(chat: ChatId) {
     const sv = this.c.services.find((x) => x.id === chat);
     if (sv) {
+      // Dynamiskt slut: när polisen har fått tillräckligt med bevis ber den om spelarens bedömning direkt.
+      // Före fyndet finns inget ärende, och då räcker inga bevis.
+      const e = this.c.endings;
+      const open = !this.c.truth.found || this.s.t >= parseAt(this.c.truth.found);
+      if (sv.id === this.tipTo && e.endOnEvidence && open && !this.s.endReached && this.evidenceGiven().length >= (e.minEvidence ?? 2)) {
+        this.queue = this.queue.filter((j) => !(j.kind === 'service' && j.id === sv.id));
+        this.log(sv.name, 'info', `har fått tillräckligt med bevis (${this.evidenceGiven().join(', ')})`);
+        this.enqueue({ kind: 'event', ev: { at: this.c.start, from: sv.id, text: e.endOnEvidence, end: true } });
+        return;
+      }
       const reply = sv.autoReply ?? (sv.replies?.length ? sv.replies[Math.floor(this.d.rng() * sv.replies.length)] : null);
-      if (reply) this.enqueue({ kind: 'service', id: sv.id, text: reply });
+      // Flera sms i rad (t.ex. vidarebefordringar) får ett svar, inte ett per sms.
+      const queued = this.queue.some((j) => j.kind === 'service' && j.id === sv.id);
+      if (reply && !queued) this.enqueue({ kind: 'service', id: sv.id, text: reply });
       return;
     }
     if (this.isGroup(chat)) {
@@ -237,10 +263,56 @@ export class Engine {
     if (job.kind === 'event') return this.runEvent(job.ev);
     if (job.kind === 'service') {
       await this.d.sleep(2500 * this.f);
-      this.push(job.id, { from: job.id, text: job.text });
+      const text = (await this.serviceReply(job.id)) ?? job.text;
+      for (const part of splitSms(text)) this.push(job.id, { from: job.id, text: part });
       return;
     }
-    return this.runTurn(job);
+    await this.runTurn(job);
+  }
+
+  /** En tjänst med persona (t.ex. polisen) svarar själv. Null betyder: använd det färdiga svaret. */
+  private async serviceReply(id: string): Promise<string | null> {
+    const sv = this.c.services.find((x) => x.id === id);
+    if (!sv?.persona || this.d.provider.id === 'mock') return null;
+    if (!this.serviceHasNews(id)) {
+      this.log(sv.name, 'info', 'inget nytt: kort kvittens');
+      return 'Noterat. Den uppgiften har vi redan.';
+    }
+    const limit = this.d.callLimit?.() ?? 0;
+    if (limit > 0 && this.s.usage.calls >= limit) return null;
+    try {
+      const res = await this.d.provider.complete({
+        system: buildServiceSystem(this.c, sv),
+        prompt: buildServicePrompt(this.c, this.s, sv),
+        model: this.d.model(),
+        maxTokens: 600,
+        meta: { charId: sv.id, situation: 'service', t: this.s.t },
+      });
+      this.s.usage.calls++;
+      this.s.usage.inputTokens += res.usage?.input ?? 0;
+      this.s.usage.outputTokens += res.usage?.output ?? 0;
+      const m = /\{[\s\S]*\}/.exec(res.text);
+      const text = m ? (JSON.parse(m[0]) as { text?: unknown }).text : null;
+      if (typeof text === 'string' && text.trim()) {
+        this.log(sv.name, 'turn', text.replace(/\n/g, ' / '));
+        return cleanText(text);
+      }
+    } catch (e) {
+      this.log(sv.name, 'error', `svarade inte: ${String(e).slice(0, 120)}`);
+    }
+    return null;
+  }
+
+  /** Har spelaren skrivit något nytt till tjänsten sedan dess senaste svar? Upprepningar kostar inget anrop. */
+  private serviceHasNews(id: string): boolean {
+    const msgs = (this.s.chats[id] ?? []).filter((m) => m.from !== 'system');
+    let last = -1;
+    msgs.forEach((m, i) => m.from !== 'player' && (last = i));
+    const norm = (m: Message) => `${m.fwdFrom ?? ''}|${m.text ?? ''}|${m.news?.head ?? ''}|${m.image ?? ''}`.toLowerCase().replace(/\s+/g, ' ').trim();
+    const earlier = new Set(msgs.slice(0, last + 1).filter((m) => m.from === 'player').map(norm));
+    const fresh = msgs.slice(last + 1).filter((m) => m.from === 'player');
+    if (last < 0) return true;
+    return fresh.some((m) => !earlier.has(norm(m)));
   }
 
   // ---------- händelser ----------
@@ -276,6 +348,23 @@ export class Engine {
     if (ev.from && (ev.text || ev.news || ev.image)) {
       const chat = ev.to ?? ev.from;
       const ch = this.char(ev.from);
+      // En fortsättning på en händelse som personen redan har skrivit med egna ord.
+      if (ev.followUp && this.nudged === ev.from) {
+        this.log(ch?.name ?? ev.from, 'event', `hoppade över "${ev.text ?? ''}" (skrev själv)`);
+        return;
+      }
+      this.nudged = undefined;
+      // Pratar personen redan med spelaren skriver hen själv utifrån situationen, i stället för manuset.
+      if (ch && ev.nudge && !ev.to && this.d.provider.id !== 'mock' && isAlive(ch, this.s.t) && this.talksWithPlayer(ch.id)) {
+        this.log(ch.name, 'event', `skriver själv: ${ev.nudge}`);
+        const sent = await this.runTurn({ kind: 'turn', who: ch.id, situation: 'event', chat: ch.id, depth: 0, nudge: ev.nudge });
+        if (sent) {
+          this.nudged = ch.id;
+          if (ev.end) this.endEvent();
+          this.changed();
+          return;
+        }
+      }
       if (ch) {
         this.typing[chat] = ch.id;
         this.changed();
@@ -287,12 +376,19 @@ export class Engine {
       if (ev.deleteAfter) this.scheduleDelete(msg, ev.deleteAfter * 1000);
       if (ev.react && this.isGroup(chat)) this.groupReact(chat, 0);
     }
-    if (ev.end) {
-      this.s.endReached = true;
-      this.log('händelse', 'event', 'fallets slutpunkt');
-      this.d.onNotice?.('end');
-    }
+    if (ev.end) this.endEvent();
     this.changed();
+  }
+
+  private endEvent() {
+    this.s.endReached = true;
+    this.log('händelse', 'event', 'fallets slutpunkt');
+    this.d.onNotice?.('end');
+  }
+
+  /** Personen har förstått att numret har bytt ägare, eller spelaren har skrivit till hen. */
+  private talksWithPlayer(id: CharId): boolean {
+    return !!this.s.agents[id]?.revealed || (this.s.chats[id] ?? []).some((m) => m.from === 'player');
   }
 
   private scheduleDelete(msg: Message, ms: number) {
@@ -319,23 +415,33 @@ export class Engine {
 
   // ---------- agentturer ----------
 
-  private async runTurn(job: Extract<Job, { kind: 'turn' }>) {
+  /** Kör en agenttur. Returnerar true om personen skickade något. */
+  private async runTurn(job: Extract<Job, { kind: 'turn' }>): Promise<boolean> {
     const ch = this.char(job.who);
-    if (!ch) return;
+    if (!ch) return false;
+    const forced = job.situation === 'event';
     const a = this.s.agents[ch.id];
     await this.d.sleep(between(this.d.rng, 1500, 4000) * this.f);
-    if (!isAlive(ch, this.s.t)) return;
-    if (!canAct(ch, this.s)) {
+    if (!isAlive(ch, this.s.t)) return false;
+    if (!forced && !canAct(ch, this.s)) {
       if (job.situation === 'reply' && !a.pending.includes(job.chat)) a.pending.push(job.chat);
       this.log(ch.name, 'abstain', isAwake(ch.schedule, this.s.t) ? 'slut på dagens kvot' : 'sover');
-      return;
+      return false;
+    }
+    // Ingen sms:ar i timmar i sträck: efter några svar blir personen upptagen en stund.
+    const recent = (a.recent ?? []).filter((x) => x > this.s.t - 60);
+    if (!forced && job.situation !== 'group' && recent.length >= TURNS_PER_HOUR) {
+      if (job.situation === 'reply' && !a.pending.includes(job.chat)) a.pending.push(job.chat);
+      this.log(ch.name, 'abstain', 'upptagen, svarar senare');
+      return false;
     }
     const limit = this.d.callLimit?.() ?? 0;
     if (limit > 0 && this.s.usage.calls >= limit) {
+      if (forced) return false;
       this.queue.unshift(job);
       this.halt();
       this.d.onNotice?.('budget');
-      return;
+      return false;
     }
 
     // Visa "skriver…" medan agenten formulerar sig.
@@ -350,22 +456,24 @@ export class Engine {
       this.typing[typingChat] = undefined;
       const err = e instanceof LlmError ? e : new LlmError('other', String(e));
       if (err.kind === 'auth') {
+        if (forced) return false;
         this.queue.unshift(job);
         this.halt();
         this.d.onNotice?.('auth', err.message);
-        return;
+        return false;
       }
       this.log(ch.name, 'error', `${err.kind}: ${err.message} (räknas som att hen avstår)`);
-      return;
+      return false;
     }
 
     const reply = raw ? parseAgentReply(raw) : null;
+    if (reply?.handlingar.length) this.d.onActions?.(ch.id, reply.handlingar, job.situation);
     if (!reply || !reply.text) {
       this.typing[typingChat] = undefined;
       this.changed();
       this.log(ch.name, 'abstain', reply ? 'avstod' : 'ogiltigt svar, avstår');
       this.applyMood(ch, reply?.stress ?? 0, reply?.forstar ?? false);
-      return;
+      return false;
     }
     const text = cleanText(reply.text);
     const guard = violatedGuard(ch, text);
@@ -373,7 +481,7 @@ export class Engine {
       this.typing[typingChat] = undefined;
       this.changed();
       this.log(ch.name, 'guard', `${guard.log ?? 'stoppad av spärr'}: "${text}"`);
-      return;
+      return false;
     }
 
     // Kanal: bara grupper personen är med i, annars privat till spelaren.
@@ -399,17 +507,20 @@ export class Engine {
     this.typing[chat] = undefined;
 
     a.used[dayIndex(this.s.t)] = (a.used[dayIndex(this.s.t)] ?? 0) + 1;
+    a.recent = [...recent, this.s.t];
     a.last = text;
     a.pending = a.pending.filter((x) => x !== chat && x !== job.chat);
     this.applyMood(ch, reply.stress, reply.forstar);
     this.log(ch.name, 'turn', `${chat === ch.id ? 'privat' : this.s.groups[chat].name}: ${text.replace(/\n/g, ' / ')}`);
     if (reply.radera && a.stress >= 6 && last) this.scheduleDelete(last, 3500);
 
-    // Tiden går lite medan folk skriver, men aldrig förbi nästa händelse.
+    // Tiden går några minuter medan folk skriver, men aldrig förbi nästa händelse.
     const next = this.nextEventTime();
-    this.s.t = next == null ? this.s.t + 1 : Math.min(this.s.t + 1, Math.max(this.s.t, next));
+    const later = this.s.t + Math.round(between(this.d.rng, 2, 4));
+    this.s.t = next == null ? later : Math.min(later, Math.max(this.s.t, next));
     this.changed();
     if (this.isGroup(chat)) this.groupReact(chat, job.depth + 1);
+    return true;
   }
 
   private applyMood(ch: CaseCharacter, stress: number, forstar: boolean) {
@@ -424,12 +535,12 @@ export class Engine {
 
   private async callWithBackoff(ch: CaseCharacter, job: Extract<Job, { kind: 'turn' }>): Promise<string> {
     const req = {
-      system: buildSystem(this.c, ch),
-      prompt: buildPrompt(this.c, this.s, ch, job.situation, job.chat),
+      system: buildSystem(this.c, ch, this.s.t, !!this.d.onActions),
+      prompt: buildPrompt(this.c, this.s, ch, job.situation, job.chat, job.nudge),
       model: this.d.model(),
       maxTokens: 1024,
-      schema: REPLY_SCHEMA as unknown as Record<string, unknown>,
-      meta: { charId: ch.id, situation: job.situation },
+      schema: (this.d.onActions ? REPLY_SCHEMA_WITH_ACTIONS : REPLY_SCHEMA) as unknown as Record<string, unknown>,
+      meta: { charId: ch.id, situation: job.situation, t: this.s.t },
     };
     const waits = [2000, 4000, 8000];
     for (let attempt = 0; ; attempt++) {
@@ -451,6 +562,19 @@ export class Engine {
     }
   }
 
+  /** En systemrad i en chatt som syns för spelaren, t.ex. ett missat samtal. */
+  systemNote(chat: ChatId, text: string) {
+    this.push(chat, { from: 'system', text });
+    this.s.unread[chat] = (this.s.unread[chat] ?? 0) + 1;
+  }
+
+  /** Ger en person ett skäl att höra av sig (t.ex. efter något hen har hört). Kvoterna gäller. */
+  promptAgent(id: CharId, reason: string) {
+    const ch = this.char(id);
+    if (!ch || !isAlive(ch, this.s.t)) return;
+    this.enqueue({ kind: 'turn', who: id, situation: 'initiative', chat: id, depth: 0, nudge: reason });
+  }
+
   // ---------- klockan ----------
 
   /** Anropas varje sekund. Hoppar fram i tiden efter en stunds tystnad. */
@@ -461,16 +585,28 @@ export class Engine {
       this.lastActivity = now;
       return;
     }
-    if (now - this.lastActivity < TEMPO[this.d.tempo()].silence * 1000) return;
+    if (now - this.lastActivity < this.silenceMs()) return;
     this.lastActivity = now;
     this.jump(true);
   }
 
-  /** Flyttar klockan 20–45 min (eller till nästa uppvaknande om alla sover), men aldrig förbi nästa händelse. */
+  /** Hur länge det ska vara tyst innan klockan hoppar. Kortare om förra hoppet inte gav något. */
+  silenceMs(): number {
+    // Första sms:et ska inte dröja: spelaren har just satt i kortet och tittar på en tom lista.
+    if (this.s.nextId <= 1) return 4000;
+    const base = TEMPO[this.d.tempo()].silence * 1000;
+    return this.quietJumps > 0 ? Math.max(6000, base / 2) : base;
+  }
+
+  /**
+   * Flyttar klockan 20–45 min, eller 45–90 min om nästa händelse är mer än fyra timmar bort
+   * (eller till nästa uppvaknande om alla sover), men aldrig förbi nästa händelse.
+   */
   jump(initiative: boolean) {
     const t = this.s.t;
     const next = this.nextEventTime();
-    let target = t + Math.round(between(this.d.rng, 20, 45));
+    const far = next == null || next - t > 240;
+    let target = t + Math.round(far ? between(this.d.rng, 45, 90) : between(this.d.rng, 20, 45));
     const alive = this.c.characters.filter((ch) => isAlive(ch, t));
     if (alive.length && alive.every((ch) => !isAwake(ch.schedule, t))) {
       target = Math.max(target, Math.min(...alive.map((ch) => nextWake(ch.schedule, t))));
@@ -478,6 +614,9 @@ export class Engine {
     if (next != null) target = Math.min(target, Math.max(next, t));
     if (next == null && this.s.endReached) return;
     this.advance(target, initiative);
+    // Ett tyst hopp: ingen händelse blev aktuell och ingen fick en tur.
+    const eventDue = next != null && this.s.t >= next;
+    this.quietJumps = this.queue.length || eventDue ? 0 : this.quietJumps + 1;
   }
 
   /** Spola fram: hoppa direkt till nästa schemalagda händelse. */
@@ -490,7 +629,16 @@ export class Engine {
   }
 
   private advance(target: number, initiative: boolean) {
+    const fromDay = dayIndex(this.s.t);
     this.s.t = Math.max(this.s.t, target);
+    // En natts sömn lugnar: stressen sjunker 2 steg per natt, men aldrig under personens grundnivå.
+    const nights = dayIndex(this.s.t) - fromDay;
+    if (nights > 0) {
+      for (const ch of this.c.characters) {
+        const a = this.s.agents[ch.id];
+        a.stress = Math.max(Math.min(a.stress, ch.stress), a.stress - 2 * nights);
+      }
+    }
     this.lastActivity = this.now();
     // Obesvarade sms får svar när personen har vaknat.
     for (const ch of this.c.characters) {
@@ -514,8 +662,46 @@ export class Engine {
 
   // ---------- slut ----------
 
+  /** Tjänsten som tar emot tips (polisen). */
+  get tipTo(): ChatId {
+    return this.c.endings.tipTo ?? 'polis';
+  }
+
+  /** Före slutet: att peka ut någon blir ett tips till polisen, och spelet fortsätter. */
+  tip(id: CharId): boolean {
+    const ch = this.char(id);
+    if (!ch || this.s.ended) return false;
+    // Samma misstanke igen inom en timme skickas inte: spelaren har redan sagt det.
+    if ((this.s.tips ?? []).some((x) => x.accused === id && this.s.t - x.t < 60)) return false;
+    (this.s.tips ??= []).push({ t: this.s.t, accused: id });
+    this.log('du', 'info', `tipsade polisen om ${ch.name}`);
+    this.playerSend(this.tipTo, `Jag tror att det var ${ch.fullName} (${ch.number}).`);
+    return true;
+  }
+
+  /** Bevisen som spelaren har gett polisen: vidarebefordrade eller skrivna sms som matchar fallets bevis. */
+  evidenceGiven(): string[] {
+    const ev = this.c.endings.evidence ?? [];
+    const sent = (this.s.chats[this.tipTo] ?? []).filter((m) => m.from === 'player');
+    return ev
+      .filter((x) => {
+        const re = new RegExp(x.pattern, 'i');
+        const fromNo = x.from ? digits(this.numberOf(x.from)) : '';
+        const fromName = this.c.services.find((sv) => sv.id === x.from)?.name;
+        return sent.some((m) => {
+          const txt = `${m.text ?? ''} ${m.news?.head ?? ''} ${m.alt ?? ''}`;
+          if (!re.test(txt)) return false;
+          if (!x.from) return true;
+          return (!!fromNo && digits(m.fwdFrom ?? '') === fromNo) || (!!fromName && m.fwdFrom === fromName);
+        });
+      })
+      .map((x) => x.id);
+  }
+
   accuse(id: CharId, choice?: string): EndingResult {
-    const result: EndingResult = { accused: id, right: id === this.c.endings.culprit, choice };
+    const evidence = this.evidenceGiven();
+    const strong = evidence.length >= (this.c.endings.minEvidence ?? 0);
+    const result: EndingResult = { accused: id, right: id === this.c.endings.culprit, choice, evidence, strong };
     this.s.ended = result;
     this.queue = [];
     this.typing = {};

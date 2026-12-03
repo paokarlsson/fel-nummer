@@ -57,7 +57,7 @@
 - Dagavdelare ("Lördag", "Söndag" …) och tidsstämplar i speltid.
 
 ### 2.4 Tidslägen
-- **Komprimerad tid (standard):** speltiden står still medan det händer saker och hoppar framåt efter ca 30–50 s tystnad (beroende på tempo). Ett fall tar 1–2 timmar.
+- **Komprimerad tid (standard):** speltiden står still medan det händer saker och hoppar framåt efter ca 18–40 s tystnad (beroende på tempo), och dubbelt så fort efter ett hopp där ingenting hände. Ett fall tar ungefär en timme.
 - **Realtid (valbar):** speltiden följer klockan. Ett fall pågår en vecka. När spelaren öppnar appen igen körs det som har hänt i bakgrunden ikapp (se 5.6).
 
 ### 2.5 Slut
@@ -261,7 +261,7 @@ poäng = talk + stress × 0.05 + slump(0–0.55)
 - Gräns = 0.95 + 0.3 × djup. Den med högst poäng över gränsen får turen. På djup 0 får även tvåan turen, med 40 % chans.
 - Max djup är 2, alltså högst tre repliker i följd innan det blir tyst.
 
-**Initiativ vid tystnad:** när klockan hoppar framåt får en agent med 35 % chans möjlighet att höra av sig. Agenten väljs slumpmässigt viktat på `talk × 0.5 + stress / 10`, och bara bland agenter som redan har kontakt med spelaren.
+**Initiativ vid tystnad:** när klockan hoppar framåt får en agent med 50 % chans möjlighet att höra av sig. Agenten väljs slumpmässigt viktat på `talk × 0.5 + stress / 10`, och bara bland agenter som redan har kontakt med spelaren.
 
 **Agenten bestämmer alltid själv:** en tur kan sluta med att agenten avstår (`text: null`).
 
@@ -292,7 +292,7 @@ Prompten byggs på nytt varje gång (agenterna har inget eget minne utöver chat
 Svaret läses med fallback: JSON-blocket plockas ut med regex, och ogiltigt svar räknas som att agenten avstår.
 
 ### 5.6 Klocka och ikappkörning
-- **Komprimerad tid:** en timer varje sekund. Om inget har hänt på 30 s × tempo, ingen kö är aktiv och spelaren inte skriver något, flyttas klockan 20–45 min framåt (eller till nästa uppvaknande om alla sover), men aldrig förbi nästa händelse.
+- **Komprimerad tid:** en timer varje sekund. Om inget har hänt på en stund (40/28/18 s för Lugnt/Normalt/Snabbt, halva tiden efter ett tyst hopp, 4 s före första sms:et), ingen kö är aktiv och spelaren inte skriver något, flyttas klockan 20–45 min framåt (45–90 min om nästa händelse är mer än fyra timmar bort, eller till nästa uppvaknande om alla sover), men aldrig förbi nästa händelse.
 - **Realtid:** `t = startT + (nu − realStart) / 60000`.
   - När appen öppnas: alla passerade händelser läggs in direkt med sina **riktiga tidsstämplar**, utan skrivanimation, och olästa räknas upp.
   - Agentinitiativ som "skulle ha hänt" medan appen var stängd körs inte i efterhand. Ett obesvarat sms till en vaken agent får däremot svar när appen öppnas.

@@ -51,7 +51,9 @@
           "aliveUntil": { "anyOf": [{ "$ref": "#/$defs/at" }, { "type": "null" }] },
           "guards": { "type": "array", "items": { "type": "object", "required": ["type", "pattern"], "properties": { "type": { "const": "neverSay" }, "pattern": { "type": "string" }, "log": { "type": "string" } } } },
           "promptExtra": { "type": "string" },
-          "mockLines": { "type": "array", "items": { "type": "string" } }
+          "mockLines": { "type": "array", "items": { "oneOf": [{ "type": "string" }, { "type": "object", "required": ["from", "text"], "properties": { "from": { "$ref": "#/$defs/at" }, "text": { "type": "string" } }, "additionalProperties": false }] } },
+          "phoneBook": { "type": "object", "description": "Nummer personen har sparat för andra, om det skiljer sig (t.ex. ett gammalt nummer).", "additionalProperties": { "type": "string" } },
+          "later": { "type": "array", "description": "Fält som ersätter grundfälten från en viss tid, så att personen inte vet om framtiden i förväg.", "items": { "type": "object", "required": ["at"], "properties": { "at": { "$ref": "#/$defs/at" }, "secret": { "type": "string" }, "cover": { "type": "string" }, "story": { "type": "string" }, "goals": { "type": "string" }, "aboutPlayer": { "type": "string" }, "promptExtra": { "type": "string" } }, "additionalProperties": false } }
         }
       }
     },
@@ -60,7 +62,7 @@
       "items": {
         "type": "object",
         "required": ["id", "name", "number"],
-        "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "number": { "type": "string" }, "autoReply": { "type": "string" }, "replies": { "type": "array", "items": { "type": "string" } } }
+        "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "number": { "type": "string" }, "autoReply": { "type": "string" }, "replies": { "type": "array", "items": { "type": "string" } }, "persona": { "type": "string", "description": "Tjänsten svarar själv med AI utifrån denna beskrivning (t.ex. polisen)." }, "knows": { "type": "array", "items": { "type": "object", "required": ["at", "text"], "properties": { "at": { "$ref": "#/$defs/at" }, "text": { "type": "string" } } } } }
       }
     },
     "events": {
@@ -85,6 +87,8 @@
             "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "createdBy": { "type": "string" }, "members": { "anyOf": [{ "const": "allAlive" }, { "type": "array", "items": { "type": "string" } }] } }
           },
           "if": { "type": "object", "properties": { "playerRevealed": { "type": "string" }, "flag": { "type": "string" }, "notFlag": { "type": "string" } } },
+          "nudge": { "type": "string", "description": "Situationen för personen. Pratar hen redan med spelaren skriver hen själv utifrån den i stället för text." },
+          "followUp": { "type": "boolean", "description": "Fortsättning på förra händelsen. Hoppas över om den skrevs med egna ord." },
           "end": { "type": "boolean" }
         }
       }
@@ -96,18 +100,24 @@
         "prompt": { "type": "string" },
         "choices": {
           "type": "array",
-          "items": { "type": "object", "required": ["id", "label", "availableFrom", "text"], "properties": { "id": { "type": "string" }, "label": { "type": "string" }, "availableFrom": { "$ref": "#/$defs/at" }, "text": { "type": "string" }, "epilogueRight": { "type": "string" }, "epilogueWrong": { "type": "string" } } }
+          "items": { "type": "object", "required": ["id", "label", "availableFrom", "text"], "properties": { "id": { "type": "string" }, "label": { "type": "string" }, "availableFrom": { "$ref": "#/$defs/at" }, "text": { "type": "string" }, "epilogueRight": { "type": "string" }, "epilogueWrong": { "type": "string" }, "epilogueWeak": { "type": "string" } } }
         },
         "accusable": { "type": "array", "items": { "type": "string" } },
         "culprit": { "type": "string" },
         "right": { "type": "string" },
-        "wrong": { "type": "string", "description": "{name} ersätts med den utpekade" }
+        "wrong": { "type": "string", "description": "{name} ersätts med den utpekade" },
+        "weak": { "type": "string", "description": "Rätt person men för få bevis. {name} ersätts." },
+        "tipTo": { "type": "string", "description": "Tjänsten som tar emot tips och utpekanden." },
+        "evidence": { "type": "array", "items": { "type": "object", "required": ["id", "label", "pattern"], "properties": { "id": { "type": "string" }, "label": { "type": "string" }, "from": { "type": "string" }, "pattern": { "type": "string" } }, "additionalProperties": false } },
+        "minEvidence": { "type": "integer", "minimum": 0 },
+        "lastContact": { "type": "string", "description": "Visas om spelaren skrev till någon som sedan dog. {name}, {time}, {text}." },
+        "endOnEvidence": { "type": "string", "description": "Om satt: polisen skickar texten och avslutar fallet så snart spelaren har gett minEvidence bevis." }
       }
     },
     "truth": {
       "type": "object",
       "required": ["timeline", "secrets"],
-      "properties": { "timeline": { "type": "array", "items": { "type": "string" } }, "secrets": { "type": "object", "additionalProperties": { "type": "string" } } }
+      "properties": { "timeline": { "type": "array", "items": { "type": "string" } }, "secrets": { "type": "object", "additionalProperties": { "type": "string" } }, "found": { "type": "string", "description": "När kroppen hittades (D HH:MM). Polisen har inget ärende före det." }, "clues": { "description": "Ledtrådar som fallet bygger på, för speltest: räknas som nådda när de står i ett sms till spelaren. Saknas: endings.evidence.", "$ref": "#/properties/endings/properties/evidence" } }
     }
   }
 }

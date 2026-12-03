@@ -7,7 +7,7 @@ export interface LlmRequest {
   schema?: Record<string, unknown>;
   signal?: AbortSignal;
   /** Bara för mock-leverantören: vem som svarar och i vilken situation. */
-  meta?: { charId: string; situation: string };
+  meta?: { charId: string; situation: string; t?: number };
 }
 
 export interface LlmResponse {

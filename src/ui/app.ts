@@ -434,8 +434,39 @@ export function mountApp(root: HTMLElement, g: Game, nav: AppNav) {
     });
   }
 
+  /** Före slutet: ett tips till polisen. Spelet fortsätter, och den utpekade kan bli förhörd. */
+  function tipSheet() {
+    openSheet('Tipsa polisen', (body, close) => {
+      body.append(
+        h('p', { text: 'Fallet är inte avgjort än. Ditt tips går till polisen, och spelet fortsätter. När polisen ber om ditt svar pekar du ut någon på riktigt.' }),
+        h('p', { class: 'muted small', text: 'Polisen behöver bevis. Vidarebefordra sms som visar vad som hände.' }),
+      );
+      const list = h('div', { class: 'pick-list' });
+      for (const id of c.endings.accusable) {
+        list.append(
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'pick',
+              onclick: () => {
+                close();
+                e.tip(id);
+                openChat(e.tipTo);
+              },
+            },
+            avatar(id, 'sm'),
+            h('span', { class: 'pick-name' }, h('strong', { text: senderLabel(id) }), s.contacts[id] ? h('span', { class: 'muted', text: ` ${numberOf(id)}` }) : null),
+          ),
+        );
+      }
+      body.append(list);
+    });
+  }
+
   function accuse() {
     if (s.ended) return nav.ending();
+    if (!s.endReached) return tipSheet();
     const choices = c.endings.choices.filter((x) => s.t >= parseAt(x.availableFrom));
     let picked: string | undefined;
     openSheet('Peka ut', (body, close) => {
@@ -472,7 +503,11 @@ export function mountApp(root: HTMLElement, g: Game, nav: AppNav) {
             ),
           );
         }
-        body.append(list, h('p', { class: 'muted small', text: 'Det går inte att ångra. Du får se vad som egentligen hände.' }));
+        const given = e.evidenceGiven().length;
+        body.append(
+          list,
+          h('p', { class: 'muted small', text: `Polisen har fått ${given} bevis från dig. Det går inte att ångra. Du får se vad som egentligen hände.` }),
+        );
       };
       draw();
     });
@@ -491,7 +526,7 @@ export function mountApp(root: HTMLElement, g: Game, nav: AppNav) {
         if (!e.skip()) toast('Vänta tills ingen skriver.');
       }, !canSkip),
       item(s.paused ? 'play' : 'pause', s.paused ? 'Fortsätt' : 'Pausa', () => g.setPaused(!s.paused)),
-      item('target', 'Peka ut…', () => accuse()),
+      item('target', s.endReached ? 'Peka ut…' : 'Tipsa polisen…', () => accuse()),
       item('gear', 'Inställningar', () => nav.settings()),
       nav.debug ? item('more', 'Logg (debug)', () => nav.debug!()) : null,
     );

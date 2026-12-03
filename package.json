@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "e2e": "node tests/e2e/smoke.mjs",
-    "icons": "node scripts/icons.mjs"
+    "icons": "node scripts/icons.mjs",
+    "pace": "vitest run --config vitest.sim.config.ts --disable-console-intercept"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

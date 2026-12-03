@@ -1,0 +1,9 @@
+{
+  "comment": "Inställningar för den levande världen under speltest (tests/sim/live.ts). Granskningen efter varje omgång föreslår ändringar här (tests/sim/FEEDBACK.md).",
+  "version": 6,
+  "perPerson": 3,
+  "perDay": 10,
+  "traceGapMinutes": 120,
+  "tracesPerDay": 9,
+  "sceneModel": "haiku"
+}

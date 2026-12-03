@@ -66,12 +66,15 @@ export function pickGroupTurns(scores: Score[], depth: number, rng: Rng): CharId
   return picks;
 }
 
-/** Initiativ vid tystnad: 35 % chans, viktat på talk och stress. */
+/** Initiativ vid tystnad: 50 % chans, viktat på talk och stress. Inte för den som väntar på svar. */
 export function pickInitiative(c: CaseFile, s: GameState, rng: Rng): CharId | undefined {
-  if (rng() >= 0.35) return undefined;
+  if (rng() >= 0.5) return undefined;
   const candidates = c.characters.filter((ch) => {
     const chat = s.chats[ch.id];
-    return chat && chat.length > 0 && canAct(ch, s) && !s.agents[ch.id].pending.length;
+    if (!chat || !chat.length || !canAct(ch, s) || s.agents[ch.id].pending.length) return false;
+    // Den som redan har skrivit två gånger i rad utan svar tjatar inte mer.
+    const lastTwo = chat.filter((m) => m.from !== 'system').slice(-2);
+    return !(lastTwo.length === 2 && lastTwo.every((m) => m.from === ch.id));
   });
   return weightedPick(rng, candidates, (ch) => ch.talk * 0.5 + s.agents[ch.id].stress / 10)?.id;
 }

@@ -28,13 +28,20 @@ export function registerPwa() {
     .register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL })
     .then((reg) => {
       registration = reg;
+      // Ladda bara om när spelaren själv har valt det. Vid första besöket tar service workern
+      // över sidan (clients.claim) och då ska inget laddas om mitt i introt.
+      let reloading = false;
+      let wanted = false;
       const offer = (w: ServiceWorker) =>
         toast('Ny version finns', {
           ms: 0,
           id: 'update',
           action: {
             label: 'Ladda om',
-            run: () => w.postMessage('SKIP_WAITING'),
+            run: () => {
+              wanted = true;
+              w.postMessage('SKIP_WAITING');
+            },
           },
         });
       if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
@@ -45,9 +52,8 @@ export function registerPwa() {
           if (w.state === 'installed' && navigator.serviceWorker.controller) offer(w);
         });
       });
-      let reloading = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (reloading) return;
+        if (reloading || !wanted) return;
         reloading = true;
         location.reload();
       });
