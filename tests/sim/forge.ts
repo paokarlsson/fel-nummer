@@ -132,7 +132,7 @@ Du gör om en simulering till slutet av ett sms-deckarspel. Spelaren har ${owner
 - right: polisens upplösning när spelaren pekar ut rätt person med bevis (3–4 meningar). wrong: när spelaren pekar ut fel ({name} = den utpekade). weak: rätt person men för lite bevis ({name}).
 - timeline: sanningen, 8–14 korta rader med veckodag och klockslag.
 - secrets: en mening per person om vad hen döljer.
-- title: fallets namn (2–3 ord). teaser: en mening. foundText: polisens kunskap när kroppen hittas (1–2 meningar, inga slutsatser). newsHead och newsSub: lokaltidningens rubrik och underrubrik om dödsfallet, utan namn på någon misstänkt.
+- title: fallets namn (2–3 ord). teaser: en kort mening som inte avslöjar något om vad som händer, bara att spelaren har fått ett nytt simkort och att någon kanske har haft numret innan. foundText: polisens kunskap när kroppen hittas (1–2 meningar, inga slutsatser). newsHead och newsSub: lokaltidningens rubrik och underrubrik om dödsfallet, utan namn på någon misstänkt.
 SVARA med JSON: {"evidence": [{"id": "kort-id", "label": "...", "from": "<id>", "pattern": "..."}], "right": "...", "wrong": "...", "weak": "...", "timeline": [...], "secrets": {...}, "title": "...", "teaser": "...", "foundText": "...", "newsHead": "...", "newsSub": "..."}`,
     `Personer: ${living.map((x) => `${x.id} (${x.name})`).join(', ')}. Offer: ${victim.name}. Ansvarig: ${d.responsible ?? 'ingen'} (${d.how}, inte planerat).\n\nSANNINGSLOGG\n${w.recent(1e9)}\n\nSMS SOM KOM TILL SPELAREN\n${toPlayer.map((e) => `[${w.stamp(e.t)}] ${e.who[0]}: ${e.text}`).join('\n') || '(inga)'}\n\nVAD VAR OCH EN MINNS\n${living.map((x) => `## ${x.id}\n${memory(x.id)}`).join('\n\n')}`,
   );
